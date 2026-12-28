@@ -504,6 +504,42 @@ class TestSignOff:
             assert clear > 0
 
 
+class TestScheduleList:
+    def test_pages_fill_the_pane_and_keep_the_current_run_on_resize(self, page_factory):
+        page = page_factory(viewport={"width": 2560, "height": 1440})
+        rows = [{"key": f"run-{i}", "title": f"Event {i}", "icon": "event", "badges": [], "spans": []} for i in range(150)]
+        html = (
+            """
+            <select class="ad-group"><option value=""></option></select><div class="ad-search"><input></div>
+            <div class="ad-browser" style="height:75vh;flex:none">
+              <nav class="ad-sidebar"></nav>
+              <section class="ad-results">
+                <div class="ad-list"><div class="ad-grid"></div><p data-notes></p><p data-blank></p></div>
+                <output></output><nav class="af-step"><button data-prev></button><span></span><button data-next></button></nav>
+              </section>
+            </div>
+            <script id="ad-schedule" type="application/json">"""
+            + json.dumps({"rows": rows, "groups": []})
+            + "</script>"
+        )
+        page.set_content(design_page(html, "visual.css", "archive/programme.css"))
+        page.evaluate("""() => window.BunkerView = {
+            $: (s, root=document) => root.querySelector(s), $$: (s, root=document) => [...root.querySelectorAll(s)],
+            make: (tag, cls, text='') => Object.assign(document.createElement(tag), {className:cls,textContent:text}),
+            count: String, icon: () => document.createElement('i')
+        }""")
+        page.add_script_tag(path=ROOT / "app/archive/static/programme.js")
+        cards = page.locator(".ad-ticket")
+        size = cards.count()
+        assert 12 < size < len(rows)
+        assert page.locator(".ad-list").evaluate("el => el.firstElementChild.clientHeight >= el.clientHeight")
+        page.locator("[data-next]").click()
+        assert cards.first.get_attribute("id") == f"run-{size}"
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.wait_for_function("n => document.querySelectorAll('.ad-ticket').length < n", arg=size)
+        assert page.locator(f"#run-{size}").count() == 1
+
+
 class TestCollectionsBar:
     """The Archive's links to its collections, at the bottom of every page."""
 

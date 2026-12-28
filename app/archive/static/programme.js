@@ -91,8 +91,15 @@
       filter(true);
     };
   }
-  const pad=n=>String(n).padStart(2,"0"),size=12;
-  let at=0,match=[],focus="";
+  const pad=n=>String(n).padStart(2,"0");
+  let at=0,size=12,match=[],focus="";
+  function pageSize(){
+    // Reserve enough full rows to fill the pane even with short titles.
+    const style=getComputedStyle(grid);
+    const columns=style.gridTemplateColumns.split(" ").length;
+    const height=parseFloat(style.getPropertyValue("--ad-row"));
+    return Math.max(12,columns*Math.ceil(list.clientHeight/height));
+  }
   function remember(){
     const data=chart&&!chart.hidden?{year:"",group:"",find:field.value,p:"",focus:""}:
       {year:year?.value,group:select.value,find:field.value,p:at?at+1:"",focus};
@@ -171,6 +178,7 @@
       opt.textContent=labels.get(opt.value)+" · "+count(amount);
       opt.hidden=!amount&&select.value!==opt.value;
     }
+    size=pageSize();
     const index=focus?match.findIndex(r=>r.key===focus):-1;
     paint(index>=0?Math.floor(index/size):load?Number(params.get("p"))-1:0);
   }
@@ -208,5 +216,21 @@
     if(chosen)sidebar.scrollTop=chosen.offsetTop-sidebar.offsetTop;
   }
   start();
+  new ResizeObserver(()=>{
+    if(browser.hidden||!list.clientHeight)return;
+    const capacity=pageSize();
+    if(capacity===size)return;
+    // Keep the selected or first visible card when crossing a page boundary.
+    const cards=Array.from(grid.children);
+    const current=cards.find(c=>c===document.activeElement||c.id===focus)||
+      cards.find(c=>c.offsetTop+c.offsetHeight>list.scrollTop);
+    const index=at*size+Math.max(0,cards.indexOf(current));
+    const restore=current===document.activeElement;
+    size=capacity;
+    paint(Math.floor(index/size));
+    const anchor=grid.children[index%size];
+    if(restore)anchor?.focus({preventScroll:true});
+    anchor?.scrollIntoView({block:"nearest"});
+  }).observe(list);
   window.addEventListener("hashchange",start);
 })();
