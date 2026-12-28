@@ -1,0 +1,14 @@
+Evolving the last copy replaces its inventory ID. Both standalone summons
+and costume bonuses check the base ID when showing the New label.
+
+diff --git a/server/internal/service/gacha.go b/server/internal/service/gacha.go
+--- a/server/internal/service/gacha.go
++++ b/server/internal/service/gacha.go
+@@ -199,6 +199,7 @@ func (s *GachaServiceServer) Draw(ctx context.Context, req *pb.DrawRequest) (*pb.DrawResponse, error) {
+ 		}
+ 		for _, w := range user.Weapons {
+ 			ownedWeapons[w.WeaponId] = true
++			ownedWeapons[cat.Weapon.SeedWeaponId(w.WeaponId)] = true
+ 		}
+ 		if !gachaUnlockedFor(*entry, user) {
+ 			drawErr = fmt.Errorf("gacha %d is locked", entry.GachaId)
