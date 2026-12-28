@@ -4,6 +4,28 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.16.0 (2026-12-28)
+
+### Story Rewind
+
+- Open **Story Jump** to replay an earlier quest. From Season 3, you can choose the other character in **The Sun and the Moon** and rewind to the prologue. Review the changes before confirming.
+- **Switching routes replaces your Season 2 progress.** Rewind clears main-story progress from the selected quest onward, so some content can lock again. You keep your inventory, level and completed tutorials. First-clear rewards stay claimed.
+- Bunker takes a snapshot before changing your save. Restore it in **Save data** to undo a rewind. Restoring the snapshot also rolls back any progress made since.
+- Remote play supports rewind when the server owner installs the [Lunar Tear extension](https://github.com/veritr1x/bunker/blob/v2.16.0/lunar-rewind/README.md).
+
+### Filters and Deck Builder
+
+- Search, sort and pin favorites separately in Subquests, Premium Summons, Premium Shop and Exchange. On a local server, **More** can find unfinished quests, affordable draws, missing costumes and offers you can buy with your current inventory.
+- Under **Sort → Date Added**, choose **Original release** or **This run** to sort and filter by the first known release in your region or a specific rerun.
+- Preview up to three ranked lineups in Deck Builder. Opening the Archive and coming back now restores your selection and search settings.
+
+### Fixes
+
+- Story Jump and game startup now repair missed story tutorials on completed quests. Hidden birds can be tapped again without automatically claiming their rewards.
+- Each of the ten blue crows from April 2023 gives its own fixed reward once. Ordinary birds keep their random drops.
+- Summons now recognize evolved weapons you own when showing the **New** label.
+
+
 ## 2.15.1 (2026-12-28)
 
 The [re[in]comp 1.14.0](https://github.com/veritr1x/reincomp/releases/tag/v1.14.0) desktop release brings the five-platform web builder. Switch support is experimental. We tested it in Ryujinx. The system browser and performance on physical hardware still need verification.
