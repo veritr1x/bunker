@@ -14,6 +14,8 @@ under its heading, down to the previous release.
 - Fresh builds and **Everything open** now use the latest run of each title in your edition. To play earlier runs, pick them in **Custom banners**. Content and the Archive show regional opening dates where known.
 - Gift groups tickets by event run. Both **Mama’s Choice** summons are back. Choose **Happy Home** or **The Sun and the Moon** and check Details before spending a ticket. The lineups are reconstructed and the original rates are unknown.
 
+On Switch, rebuild your NRO with the [web builder](https://veritr1x.github.io/bunker/) to use Campaigns. Your NRO keeps the original master data alongside the patched copy. Keep it private and replace only the NRO when updating.
+
 ### Library, filters and display
 
 - Enable **Pod Programs → Mods → World → Unlock All Stories**, save and restart. Once the Library is available, read the stories in your edition, including Hidden Stories. Quest progress, rewards and ownership stay unchanged.

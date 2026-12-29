@@ -27,6 +27,8 @@ switch/
 
 Use `BunkerJP/` and `BunkerJP.nro` for JP. Both `revision/0` and `revisions/0` work. If you only have the extracted `0` folder, you can put that directly beside the NRO. Keep each edition in its own directory. To update, close the game, back up the entire directory and replace the NRO. Leave the existing data and saves in place.
 
+The builder keeps the original master data and the active patch inside your local NRO. The game uses the original to prepare **Content → Campaigns** and custom selections. If your earlier installation has no original file, rebuild the NRO and replace it with the game closed. The player keeps your managed content selection. Choose **Everything open** in Content to switch to the latest runs.
+
 ## Open Bunker
 
 Tap the Bunker icon or press **+ and − together** to open Overview. A keyboard connected to the game can also use **Ctrl+B**. Select **Pod Programs** or **Archive** from Overview. The NRO serves the original Bunker pages, including their scripts, forms and help. Keep the server local. Desktop deployment, server configuration and operating-system file dialogs are unavailable in this build.

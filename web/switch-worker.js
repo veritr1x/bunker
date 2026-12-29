@@ -81,7 +81,7 @@ self.onmessage = async ({data}) => {
       switchApk(data.game, region), prepareMaster(data.switchRelease, data.master, region, kit)
     ]);
     log("Packing your NRO…");
-    const value = await buildSwitchNro(runtime, apk, master, region);
+    const value = await buildSwitchNro(runtime, apk, master, region, data.master);
     self.postMessage({type: "done", value});
   } catch (error) {
     self.postMessage({type: "error", value: error.message || String(error)});

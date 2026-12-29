@@ -130,9 +130,9 @@ export function switchRomfs(apk, master, region) {
 
 // A full player already contains the immutable original Bunker web app.
 // Keep the directory tree, file hashes, siblings and data intact. Replace
-// only the three *root* input slots. Only the small metadata tables need
+// only the *root* input slots. Only the small metadata tables need
 // to be copied, even for an APK hundreds of megabytes in size.
-async function fillInputs(rom, apk, master, region) {
+async function fillInputs(rom, apk, master, region, originalMaster) {
   if (!Object.hasOwn(profiles, region)) throw new Error("Unknown Switch build");
   const slots = new Map([["base.apk", apk], ["master.bin", master],
     ["region.txt", new Blob([region + "\n"])]]);
@@ -154,7 +154,11 @@ async function fillInputs(rom, apk, master, region) {
     const size = Number(table.getBigUint64(at + 16, true));
     if (!length || at + 32 + length > table.byteLength || h[9] + start + size > h[1]) invalid();
     const name = decoder.decode(new Uint8Array(table.buffer, at + 32, length));
-    if (!table.getUint32(at, true) && slots.has(name)) {
+    // Older full players have no original-master slot. New players need
+    // the unchanged file as well as the active patch for Content editors.
+    const root = table.getUint32(at, true) === 0;
+    if (root && name === "original-master.bin.e") slots.set(name, originalMaster);
+    if (root && slots.has(name)) {
       const file = slots.get(name);
       const marker = "BUNKER_NX_INPUT/" + name + "\n";
       if (seen.has(name) || size !== marker.length ||
@@ -177,7 +181,7 @@ async function fillInputs(rom, apk, master, region) {
     rom.slice(h[1], h[7]), table]);
 }
 
-export async function buildSwitchNro(runtime, gameData, master, region) {
+export async function buildSwitchNro(runtime, gameData, master, region, originalMaster) {
   const head = await read(runtime, 0, 128);
   if (head.byteLength !== 128 || head.getUint32(16, true) !== 0x304f524e)
     throw new Error("Invalid Switch runtime");
@@ -191,7 +195,7 @@ export async function buildSwitchNro(runtime, gameData, master, region) {
   if (!!current !== !!size || (current && (current < 56 || start + current + size !== runtime.size)))
     throw new Error("Invalid Switch runtime assets");
   const prefix = current ? start + current : runtime.size;
-  const romfs = current ? await fillInputs(runtime.slice(prefix), gameData, master, region) :
+  const romfs = current ? await fillInputs(runtime.slice(prefix), gameData, master, region, originalMaster) :
     switchRomfs(gameData, master, region);
   const offset = align(prefix, 16);
   assets.setBigUint64(40, BigInt(offset - start), true);

@@ -172,6 +172,11 @@ def check_web_romfs(image, versions=None):
         raise ValueError(invalid)
     inputs = {b"base.apk", b"master.bin", b"region.txt"}
     required = inputs | {b"packages.bin", b"stdlib.zip", b"resource-setup.html", b"bootstrap.py"}
+    # Never publish a user-filled original master, even if every other
+    # input slot is empty. Only earlier templates lack this fourth slot.
+    inputs.add(b"original-master.bin.e")
+    if versions and tuple(map(int, versions[1].split("."))) >= (1, 16, 0):
+        required.add(b"original-master.bin.e")
     expected = {}
     if versions:
         expected = {b"bunker.txt": versions[0].encode(), b"player.txt": versions[1].encode()}
@@ -191,7 +196,7 @@ def check_web_romfs(image, versions=None):
         if any(image[at + length:next_entry]):
             raise ValueError(invalid)
         at = next_entry
-        if name in inputs or name.lower().endswith(b".apk"):
+        if name in inputs or name.lower().endswith((b".apk", b".bin.e")):
             slot = b"BUNKER_NX_INPUT/" + name + b"\n"
             begin = header[9] + start
             if parent or name not in inputs or size != len(slot) or image[begin:begin + size] != slot:

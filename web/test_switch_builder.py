@@ -3,8 +3,11 @@
 import gzip
 import hashlib
 import json
+import shutil
 import struct
+import subprocess
 import zipfile
+from pathlib import Path
 
 import build_site
 import pytest
@@ -61,7 +64,7 @@ def test_invalid_pin(change):
         build_site.check_switch_release({**pin, **change}, "global")
 
 
-def web_template(path, *, filled=False):
+def web_template(path, *, filled=False, original=None, player=b"1.13.0"):
     """A minimal RomFS with the normal packed file table and input markers."""
     data = bytearray(template(path).read_bytes())
     files = {
@@ -73,8 +76,10 @@ def web_template(path, *, filled=False):
         "packages.bin": b"modules",
         "resource-setup.html": b"<html>Original launcher</html>",
         "bunker.txt": b"2.14.0",
-        "player.txt": b"1.13.0",
+        "player.txt": player,
     }
+    if original is not None:
+        files["original-master.bin.e"] = original
     image = bytearray(512)
     table = bytearray()
     end = 0xFFFFFFFF
@@ -113,6 +118,57 @@ def test_web_template_rejects_game_and_invalid_metadata(tmp_path, damage):
     with pytest.raises(ValueError, match=r"Switch (web )?runtime without game data"):
         build_site.switch_release(tmp_path, file)
     assert not (tmp_path / "switch").exists()
+
+
+@pytest.mark.parametrize("original", [None, b"private game data", b"BUNKER_NX_INPUT/original-master.bin.e\n"])
+def test_web_template_original_master_slot(tmp_path, original):
+    path = web_template(tmp_path / "web.nro", original=original, player=b"1.16.0")
+    versions = ("2.14.0", "1.16.0")
+    if original == b"BUNKER_NX_INPUT/original-master.bin.e\n":
+        build_site.switch_release(tmp_path, path, pages=True, versions=versions)
+    else:
+        with pytest.raises(ValueError, match="without game data"):
+            build_site.switch_release(tmp_path, path, pages=True, versions=versions)
+        assert not (tmp_path / "switch").exists()
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="requires Node.js")
+def test_switch_romfs_keeps_both_masters_local(tmp_path):
+    template_file = web_template(tmp_path / "empty.nro", original=b"BUNKER_NX_INPUT/original-master.bin.e\n")
+    script = """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        import {buildSwitchNro} from "./switch-nro.mjs";
+
+        const template = new Blob([fs.readFileSync(process.argv[1])]);
+        const apk = new Blob(["local APK"]);
+        const patched = new Blob(["patched master"]);
+        const original = new Blob(["original input"]);
+        await assert.rejects(buildSwitchNro(template, apk, patched, "global"), /Missing original-master/);
+        const {blob} = await buildSwitchNro(template, apk, patched, "global", original);
+        await assert.rejects(buildSwitchNro(blob, apk, patched, "global", original), /already filled/);
+        fs.writeFileSync(process.argv[2], Buffer.from(await blob.arrayBuffer()));
+    """
+    filled = tmp_path / "filled.nro"
+    subprocess.run(  # noqa: S603 - fixed module code with two temporary fixture paths
+        [shutil.which("node"), "--input-type=module", "-e", script, template_file, filled], cwd=Path(__file__).parent, check=True
+    )
+    data = filled.read_bytes()
+    rom = 4096 + struct.unpack_from("<Q", data, 4096 + 40)[0]
+    header = struct.unpack_from("<10Q", data, rom)
+    cursor = rom + header[7]
+    files = {}
+    while cursor < len(data):
+        parent, _, offset, size, _, length = struct.unpack_from("<IIQQII", data, cursor)
+        assert not parent
+        name = data[cursor + 32 : cursor + 32 + length].decode()
+        start = rom + header[9] + offset
+        files[name] = data[start : start + size]
+        cursor += 32 + ((length + 3) & ~3)
+    assert files["master.bin"] == b"patched master"
+    assert files["original-master.bin.e"] == b"original input"
+    with pytest.raises(ValueError, match="without game data"):
+        build_site.switch_release(tmp_path, filled)
 
 
 def test_web_template_parts_and_pin(tmp_path, monkeypatch):
