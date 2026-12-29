@@ -36,6 +36,15 @@ play. On the startup screen it leaves the launcher open. Full artwork has
 its own Close button. Use the zoom controls, pinch or scroll to zoom and
 drag to pan. The 100% button fits the whole image again.
 
+## Reading stories in the game
+
+Under **Pod Programs → Mods → World**, enable **Unlock All Stories**, save
+and restart. Once the game's **Library** is available, you can reread main,
+character, event and extra stories there without clearing quests. This includes
+Hidden Stories. The setting does not grant rewards or change mission progress.
+To restore the normal locks, turn it off and restart. **Unlock Hidden Stories**
+still works independently.
+
 ## What opens where
 
 - The portrait opens Players. The balances open Items. Story Jump, Content,

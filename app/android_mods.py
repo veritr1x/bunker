@@ -141,6 +141,7 @@ STARTUP_SWITCHES = {
     "skipStartup": "enabled",
     "skipMamaNews": "skip_news",
     "hideRewardCounts": "hide_reward_counts",
+    "unlockAllStories": "unlock_all_stories",
     "hideRoulette": "hide_roulette",
     "hideSaleNotifications": "hide_sale_notifications",
 }

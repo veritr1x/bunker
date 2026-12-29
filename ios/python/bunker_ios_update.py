@@ -73,6 +73,7 @@ def patch_unity(source, target, sites=None, region="global"):
         import ios_regions  # noqa: PLC0415 - avoids circular import with ios_regions
 
         sites = unity_sites() if region == "global" else ios_regions.for_region(unity_sites(), region)
+        sites += ios_regions.library_story_sites(region)
     sites = {offset: (original, patched) for offset, original, patched in sites}
     position = 0
     while True:

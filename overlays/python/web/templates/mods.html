@@ -85,6 +85,9 @@
     {% if group == "challenges" %}
     <div class="bonus{% if bonus_paused %} paused{% endif %}" id="bonus"><span>{{ t("pods.mods.bonus") }}{{ info(t("pods.mods.bonus_info")) }}<br><span class="note" id="bonus-why">{{ bonus_reason }}</span></span><b id="bonus-x">×{{ bonus }}</b></div>
     {% endif %}
+    {% if group == "world" %}
+    <label class="choice"><input type="checkbox" name="unlockAllStories"{% if "unlock_all_stories" in startup %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.unlock_all_stories") }}</strong>{{ info(t("pods.mods.mod.unlock_all_stories_info")) }}</span></label>
+    {% endif %}
     {% for key, kind, title, what in mods %}
     {% if kind == "hard" %}
     <div class="setting">

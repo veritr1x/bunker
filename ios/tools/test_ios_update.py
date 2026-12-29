@@ -10,6 +10,7 @@ from pathlib import Path
 import assemble_apk
 import bunker_ios_update
 import guerrilla_unlock
+import ios_regions
 import pytest
 from text_buffer import patch_words
 
@@ -45,6 +46,7 @@ class TestBuildIpa:
         # Adjust's start at offset 16 of a small stand-in library (the real one is 100 MB).
         self.unity = b"patched unity..." + (0xA9BD57F6).to_bytes(4, "little") + b"rest"
         monkeypatch.setattr(bunker_ios_update, "unity_sites", lambda: ((16, 0xA9BD57F6, 0xD65F03C0),))
+        monkeypatch.setattr(ios_regions, "library_story_sites", lambda region: ())
         write(self.app / "Frameworks/UnityFramework.framework/UnityFramework", self.unity)
         write(self.app / "Frameworks/UnityFramework.framework/_CodeSignature/CodeResources", "sig")
         write(self.app / "Frameworks/LunarTear.framework/LunarTear", "old launcher")
@@ -234,7 +236,7 @@ class TestUnityPatch:
         updated = patch_bytes(bytes(original))
         built = tmp_path / "UnityFramework"
         built.write_bytes(original)
-        patch_words(built, bunker_ios_update.unity_sites(), "0x{offset:X}")
+        patch_words(built, bunker_ios_update.unity_sites() + ios_regions.library_story_sites("global"), "0x{offset:X}")
         assert updated == built.read_bytes()
         assert patch_bytes(updated) == updated  # Already changed is fine.
 

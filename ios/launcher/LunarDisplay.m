@@ -580,6 +580,21 @@ void LTDisplayStart(NSString *toolsRoot) {
     NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
     NSString *marker = [documents stringByAppendingPathComponent:@"saves/title.now"];  // gSaves: Lunar Tear writes it
     bunker_startup_load([documents stringByAppendingPathComponent:@"saves/skip_startup.conf"].fileSystemRepresentation);
+    // ios_regions.library_story_sites reserves a zero-initialized byte at the
+    // end of __DATA. Check the edition and the installed reader before use.
+    NSString *switches = [NSString stringWithContentsOfFile:[documents stringByAppendingPathComponent:@"saves/skip_startup.conf"]
+                                                  encoding:NSUTF8StringEncoding error:nil];
+    if ([[switches componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] containsObject:@"unlock_all_stories=on"]) {
+        void *init = IL2CPPSymbol("il2cpp_init");
+        Dl_info image;
+        if (init && dladdr(init, &image)) {
+            uint8_t *base = image.dli_fbase;
+            uintptr_t offset = (uintptr_t)init - (uintptr_t)base;
+            if (offset == (bunker_game_japanese ? 0x12df0a0 : 0x1717c50) &&
+                *(const uint32_t *)(base + 0x49e0) == 0x52800020 && *(const uint32_t *)(base + 0x49e4) == 0xd65f03c0)
+                base[bunker_game_japanese ? 0x6027ffc : 0x6787ffc] = 1;
+        }
+    }
     if (title_now_init(IL2CPPSymbol, GameLog, marker.fileSystemRepresentation))
         NSLog(@"[LunarTear] Title now: the game's IL2CPP API is missing; the next call returns to the title screen");
     NSString *battleMods = [documents stringByAppendingPathComponent:@"saves/battle_mods.conf"];

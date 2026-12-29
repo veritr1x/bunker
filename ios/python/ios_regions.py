@@ -11,6 +11,7 @@ Bunker's sites, before or after Bunker changed them. A bundle ID that is one of
 the two games' own must agree with the code. A changed bundle ID (a second copy,
 or signing with another team's ID) says nothing.
 """
+
 import plistlib
 import zipfile
 
@@ -114,3 +115,74 @@ def identify_ipa(ipa):
             region = identify_stream(source)
     check_bundle_id(info.get("CFBundleIdentifier"), region)
     return region
+
+
+# Library-only BL sites and targets, Global followed by Japanese. Both games
+# share these checks with normal progression. Leave the methods themselves alone.
+_LIBRARY_CALLS = (
+    (0x272A3C8, 0x2760698, 0x22B0668, 0x22E6604),  # IsClearQuest
+    (0x272A480, 0x2760698, 0x22B0720, 0x22E6604),  # IsClearQuest
+    (0x272A7CC, 0x24BE66C, 0x22B0A6C, 0x20471E8),  # EvaluateCondition
+    (0x2725FA0, 0x24BE66C, 0x22AC240, 0x20471E8),  # EvaluateCondition
+    (0x21D49B8, 0x27286D8, 0x1D76690, 0x22AE978),  # IsUnlockSecondStill
+    (0x2725D30, 0x2746478, 0x22ABFD0, 0x22CC3E4),  # IsReleasedMovie
+    (0x272601C, 0x279EDE0, 0x22AC2BC, 0x2324D4C),  # IsUnlock
+    (0x272A9A4, 0x2729A18, 0x22B0C44, 0x22AFCB8),  # IsUnlockCharacter
+    (0x272AF7C, 0x2729A18, 0x22B121C, 0x22AFCB8),  # IsUnlockCharacter
+    (0x2728690, 0x272B5B4, 0x22AE930, 0x22B1854),  # IsUnlockEvent
+    (0x272C938, 0x272D004, 0x22B2BD8, 0x22B32A4),  # IsUnlockEventStory
+    (0x21C6478, 0x27287B8, 0x1D68150, 0x22AEA58),  # IsUnlockEndContentsLibrary
+    (0x20FF270, 0x27287B8, 0x1CA0CC8, 0x22AEA58),  # IsUnlockEndContentsLibrary
+    (0x272B0E8, 0x272B128, 0x22B1388, 0x22B13C8),  # IsUnlockEndCharacter
+    (0x272CB70, 0x272D124, 0x22B2E10, 0x22B33C4),  # IsUnlockEndStory
+    (0x21C6484, 0x27287C0, 0x1D6815C, 0x22AEA60),  # IsUnlockLimitContentLibrary
+    (0x20FF294, 0x27287C0, 0x1CA0CEC, 0x22AEA60),  # IsUnlockLimitContentLibrary
+    (0x2727F50, 0x272B3E0, 0x22AE1F0, 0x22B1680),  # IsCompleteClearLevel
+    (0x272CDB8, 0x272B3E0, 0x22B3058, 0x22B1680),  # IsCompleteClearLevel
+    (0x274CB34, 0x274C8A4, 0x22D2AA0, 0x22D2810),  # IsUnlockPanel
+    (0x274C380, 0x274C4F0, 0x22D22EC, 0x22D245C),  # IsUnlockPanelPage
+    (0x2728CB0, 0x2758464, 0x22AEF50, 0x22DE3D0),  # IsPlayedSeasonId
+    (0x27290D0, 0x26FCACC, 0x22AF370, 0x2282E0C),  # IsAcquiredCostume (report headings)
+    (0x2781360, 0x27247F8, 0x23072CC, 0x22AAA98),  # HasReport
+    (0x21D2828, 0x27247F8, 0x1D74500, 0x22AAA98),  # HasReport
+    (0x20FAEB4, 0x26DF638, 0x1C9C90C, 0x2265B64),  # HasCageMemory (tab)
+    (0x21C5B8C, 0x2724518, 0x1D67864, 0x22AA7B8),  # HasCageMemory (entries)
+    (0x26DF5EC, 0x2724518, 0x2265B18, 0x22AA7B8),  # HasCageMemory (entries)
+    (0x20FAEF0, 0x27950E0, 0x1C9C948, 0x231B04C),  # HasStainedGlass
+    (0x20FD978, 0x2794F20, 0x1C9F3D0, 0x231AE8C),  # HasTargetStainedGlass
+)
+
+
+def library_story_sites(region):
+    """Route just the Library's questions through a switch set at launch.
+
+    On both pinned 3.7.1 images the load commands end before 0x3000, __text
+    starts at or after 0x4BE0 and __TEXT is executable. Use zero padding just
+    before __text. The last word of __DATA is zero-fill padding after __common.
+    The launcher only sets that byte, never writes code on the device.
+    """
+    column, flag = {"global": (0, 0x6787FFC), "jp": (2, 0x6027FFC)}[region]
+    entry = 0x4800
+    yes = entry + 16 * len(_LIBRARY_CALLS)
+    sites = [(yes, 0, 0x52800020), (yes + 4, 0, 0xD65F03C0)]  # mov w0, #1; ret
+
+    def branch(at, target, link=False):
+        delta = target - at
+        if delta % 4 or not -(1 << 27) <= delta < (1 << 27):
+            raise ValueError("Library branch outside ARM64 range")
+        return (0x94000000 if link else 0x14000000) | ((delta // 4) & 0x03FFFFFF)
+
+    for index, row in enumerate(_LIBRARY_CALLS):
+        at, target = row[column : column + 2]
+        pc = entry + index * 16
+        pages = (flag >> 12) - (pc >> 12)
+        sites.extend(
+            (
+                (at, branch(at, target, True), branch(at, pc, True)),
+                (pc, 0, 0x90000010 | ((pages & 3) << 29) | ((pages >> 2) << 5)),  # adrp x16, flag
+                (pc + 4, 0, 0x39400210 | ((flag & 4095) << 10)),  # ldrb w16, [x16, #offset]
+                (pc + 8, 0, 0x35000010 | (((yes - pc - 8) // 4) << 5)),  # cbnz w16, yes
+                (pc + 12, 0, branch(pc + 12, target)),  # keep the original return address
+            )
+        )
+    return tuple(sites)

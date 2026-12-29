@@ -353,6 +353,7 @@ class TestPage:
         assert 'data-group="world" open>' in html
         assert 'name="freeHiddenStories"' in html
         assert "Unlock Hidden Stories" in html
+        assert "Unlock All Stories" in html
         assert 'form.querySelectorAll("[data-comfort] input[type=checkbox], [data-comfort] select")' in html
         # Before the game's names were read there is nothing to choose from, and the page says why.
         empty = render(main=[], costumes=[], others=[])
@@ -509,6 +510,7 @@ class TestPage:
                 "hideRewardCounts": "hide_reward_counts",
                 "hideRoulette": "hide_roulette",
                 "hideSaleNotifications": "hide_sale_notifications",
+                "unlockAllStories": "unlock_all_stories",
             }
             for selected in [set(names), *({name} for name in names), set()]:
                 form.values = dict.fromkeys(selected, "on")

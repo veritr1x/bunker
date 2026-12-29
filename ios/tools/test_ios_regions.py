@@ -53,7 +53,7 @@ def hook_names(source):
 def sparse_unity(path, region, patched=False):
     """A stand-in UnityFramework holding only the region's site words (zeros elsewhere)."""
     with Path(path).open("wb") as handle:
-        for offset, original, new in ios_regions.for_region(ALL_SITES, region):
+        for offset, original, new in ios_regions.for_region(ALL_SITES, region) + ios_regions.library_story_sites(region):
             handle.seek(offset)
             handle.write(struct.pack("<I", new if patched else original))
         for _, offset, original, _ in ios_region_map.JP_GAME if region == "jp" else ():
@@ -122,6 +122,30 @@ class TestMap:
         assert calls == [0x22A54A0, 0x3EBC6B0, 0x3EC5778]
         end = ios_region_map.JP_OFFSETS[guerrilla_unlock.TIMETABLE_END]
         assert target(end, jp[end]) == cave
+
+    @pytest.mark.parametrize(("region", "flag"), [("global", 0x6787FFC), ("jp", 0x6027FFC)])
+    def test_library_calls_preserve_the_off_path(self, region, flag):
+        def target(pc, instruction):
+            delta = instruction & 0x3FFFFFF
+            return pc + (delta - (1 << 26) if delta & (1 << 25) else delta) * 4
+
+        launcher = (ROOT / "ios/launcher/LunarDisplay.m").read_text(encoding="utf-8").lower()
+        sites = ios_regions.library_story_sites(region)
+        words = {pc: new for pc, _, new in sites}
+        assert len(words) == len(sites)
+        assert f"{flag:#x}" in launcher
+        calls = [(pc, old, new) for pc, old, new in sites if old]
+        assert len(calls) == 30
+        for pc, old, new in calls:
+            assert new >> 26 == old >> 26 == 0b100101  # BL
+            stub = target(pc, new)
+            page = (stub >> 12) + ((words[stub] >> 3) & 0x1FFFFC) + ((words[stub] >> 29) & 3)
+            assert page * 4096 + ((words[stub + 4] >> 10) & 4095) == flag
+            yes = stub + 8 + ((words[stub + 8] >> 5) & 0x7FFFF) * 4
+            assert (words[yes], words[yes + 4]) == (0x52800020, 0xD65F03C0)
+            assert f"{yes:#x}" in launcher
+            assert words[stub + 12] >> 26 == 0b000101  # B preserves the caller's link register
+            assert target(stub + 12, words[stub + 12]) == target(pc, old)
 
     def test_the_launcher_uses_the_maps_native_addresses(self):
         # LunarDisplay.m tells the games apart by il2cpp_init and reads Unity's manager table.
@@ -251,7 +275,7 @@ class TestUpdate:
         with path.open("rb") as source:
             bunker_ios_update.patch_unity(source, out, region="jp")
         data = out.getvalue()
-        for offset, _, new in ios_regions.for_region(bunker_ios_update.unity_sites(), "jp"):
+        for offset, _, new in ios_regions.for_region(bunker_ios_update.unity_sites(), "jp") + ios_regions.library_story_sites("jp"):
             assert struct.unpack_from("<I", data, offset)[0] == new
         with path.open("rb") as source, pytest.raises(RuntimeError, match="Unsupported game binary"):
             bunker_ios_update.patch_unity(source, io.BytesIO(), region="global")
@@ -295,7 +319,7 @@ class TestRealGames:
     def test_every_site_holds_its_original(self, real_games):
         menu = guerrilla_unlock.MENU_BUTTON  # lunar-scripts makes it "ret" first
         for region in ("global", "jp"):
-            for offset, original, new in ios_regions.for_region(ALL_SITES, region):
+            for offset, original, new in ios_regions.for_region(ALL_SITES, region) + ios_regions.library_story_sites(region):
                 if original == new and offset == (menu if region == "global" else ios_region_map.JP_OFFSETS[menu]):
                     continue
                 assert word(real_games.unity, region, offset) == original, f"{region} 0x{offset:X}"

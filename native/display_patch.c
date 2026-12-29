@@ -77,6 +77,9 @@
 #include "render/render_pace.h"
 #include "ui/badge_pace.h"
 #include "story_pace.h"
+#ifndef __SWITCH__
+#include "library-stories-arm.h"
+#endif
 #include "follower_pace.h"
 #include "render/render_effects.h"
 #include "render/render_supersample.h"
@@ -541,6 +544,11 @@ static const char *apply(int fps, int size, int idle, int heat, int effects_off,
         if (slash) {
             int n = snprintf(path, sizeof path, "%.*s/skip_startup.conf", (int)(slash - battle_mods_path), battle_mods_path);
             if (n > 0 && (size_t)n < sizeof path) bunker_startup_load(path);
+#ifndef __SWITCH__
+            if (n > 0 && (size_t)n < sizeof path && library_stories_enabled(path) &&
+                library_stories_apply(base, bunker_game_japanese, write_word))
+                bunker_log("Unlock All Stories: unsupported Library calls or code write failed");
+#endif
         }
     }
     if (bunker_button_init(game_symbol, bunker_log, open_bunker))

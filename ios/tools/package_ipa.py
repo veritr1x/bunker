@@ -317,6 +317,7 @@ def prepare_app(app, framework, python=None, notices=None, bundle_id=None, port_
         unity, sites(guerrilla_unlock.SITES), "Unsupported UnityFramework at 0x{offset:X}; guerrilla Force Unlock button not changed"
     )
     print("Guerrilla unlock button:", f"{changed} instructions" if changed else "already applied")
+    patch_words(unity, ios_regions.library_story_sites(region), "Unsupported Library code at 0x{offset:X}")
     return info
 
 
