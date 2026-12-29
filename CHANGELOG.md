@@ -4,6 +4,22 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.17.0 (2026-12-29)
+
+### Choose campaigns and event runs
+
+- In **Pod Programs → Content → Campaigns**, set half stamina, quest drops and enhancement bonuses. Preview the effects before you apply them. **Original calendar** follows the historical schedule.
+- Start seven days of **Welcome Back** bonuses for the selected player. Five login stamps award 1,000 free gems in total. Restarting the campaign keeps your stamp progress.
+- Enable **Mama’s Dream Summons Ticket** to earn a ticket on eligible daily Karma Stone quests. Spend it on the **2.5 Year Anniversary** box.
+- Fresh builds and **Everything open** now use the latest run of each title in your edition. To play earlier runs, pick them in **Custom banners**. Content and the Archive show regional opening dates where known.
+- Gift groups tickets by event run. Both **Mama’s Choice** summons are back. Choose **Happy Home** or **The Sun and the Moon** and check Details before spending a ticket. The lineups are reconstructed and the original rates are unknown.
+
+### Library, filters and display
+
+- Enable **Pod Programs → Mods → World → Unlock All Stories**, save and restart. Once the Library is available, read the stories in your edition, including Hidden Stories. Quest progress, rewards and ownership stay unchanged.
+- Tap the heart in Summons to pin a favorite without losing your place. On a local server, Exchange follows your saved Premium Summons and Subquests filters, even when you open Exchange first after a restart. Matching tabs stay visible after purchases.
+- Choose **45 FPS** in Display on any player. Under **Mods → Interface**, you can hide limited-time sale countdowns and keep mission alerts and offers available.
+
 ## 2.16.0 (2026-12-28)
 
 ### Story Rewind

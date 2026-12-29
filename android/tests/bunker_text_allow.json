@@ -148,6 +148,7 @@
     "stopped|error|",
     "too large",
     "user stopped",
+    "v1 ",
     "yyyyMMdd-HHmm",
     "{\\\"logs\\\":\\\"Native server unavailable\\\"}"
   ],
