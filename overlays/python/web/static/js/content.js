@@ -667,13 +667,14 @@
         const price=label(cost);
         if(!d.price)price.classList.add("co-free");
         const line=label((d.step?w.stepLabel+" "+d.step+" · ":"")+drawCount(d.n));
-        const type={r4w:w.guaranteedWeapon,r4c:w.guaranteedCharacter,r4c_feat:w.guaranteedFeatured}[d.guarantee?.split(":")[0]];
+        const type={r4w:w.guaranteedWeapon,r4c:w.guaranteedCharacter,r4c_feat:w.guaranteedFeatured,
+          r4c_unowned:w.unacquired,set_unowned:w.unacquired,set_unowned_equal:w.unacquired}[d.guarantee?.split(":")[0]];
         const element=r.japanese&&d.guarantee?.split(":")[1];
         const affinity=element?element[0].toUpperCase()+element.slice(1):"";
         const fixed=d.fixed&&d.stars?note([d.fixed+" × "+d.stars+"★"+(d.stars<4?"+":""),affinity,type,w.guarantee].filter(Boolean).join(" ")):null;
         const bonuses=(d.bonuses||[]).map(b=>box("co-perk",note(w.bonusItems),prize(b)));
         const limit=d.limit?note((d.daily?w.dailyLimit:w.limit)+" · "+count(d.limit)):null;
-        return box("co-offer",bar(line,price),fixed,limit,...bonuses);
+        return box("co-offer",bar(line,price),fixed,limit,...bonuses,items(d.selection,w.guaranteedPool));
       }
       function lineup(d){
         const featured=d.featured||[],draws=d.draws||[];
@@ -685,7 +686,7 @@
         }):[];
         return section(items(featured.filter(v=>v.kind==="costume"),d.only?w.characterPool:w.featuredCharacters),
           draws.length?section(title(label),totals.length?note(w.cycleCost+" · "+totals.join(" + ")):null,...draws.map(drawOption)):null,
-          items(featured.filter(v=>v.kind==="weapon"),w.featuredWeapons));
+          items(featured.filter(v=>v.kind==="weapon"),d.weaponPool?w.weaponPool:w.featuredWeapons));
       }
       function exchange(d){
         const links=d.shared?.map(o=>{

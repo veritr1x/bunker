@@ -235,14 +235,24 @@ var countdownSeries = map[int32]int32{
 	604: 19, 605: 11, 609: 12, // Divine, Yuletide, New Year's
 }
 
+// Notice 1592 covers the same eight volumes on Global. The two earlier New
+// Year offers have their own explicit Global rules (notice 903).
+func usesCountdownSeries(e store.GachaCatalogEntry) bool {
+	if e.GachaId == 456 || e.GachaId == 457 {
+		return IsDatedJPSummon(e)
+	}
+	return (countdownSeries[e.GachaId] != 0 || e.GachaId == 610) &&
+		e.PoolThrough > 0 && matchesDatedJPSummon(e.GachaId, e.BannerAssetName)
+}
+
 // Seasonal series are absent from the regular pool. Use the dated costume
 // catalog, excluding exchange costumes and outfits without a paired weapon.
-func (pool *GachaCatalog) applyJPSeries(entries []store.GachaCatalogEntry, emblem map[int32]int32, since map[int64]int64) {
+func (pool *GachaCatalog) applyCountdownSeries(entries []store.GachaCatalogEntry, emblem map[int32]int32, since map[int64]int64) {
 	var combined []GachaPoolItem
 	var finale bool
 	for _, e := range entries {
 		series := countdownSeries[e.GachaId]
-		if (series == 0 && e.GachaId != 610) || !IsDatedJPSummon(e) {
+		if !usesCountdownSeries(e) {
 			continue
 		}
 		if e.GachaId == 610 {
@@ -275,7 +285,21 @@ func (pool *GachaCatalog) applyJPSeries(entries []store.GachaCatalogEntry, emble
 func (pool *GachaCatalog) restrictDatedJPSummons(entries []store.GachaCatalogEntry) {
 	for _, e := range entries {
 		bp := pool.BannerPools[e.GachaId]
-		if bp == nil || !IsDatedJPSummon(e) {
+		if bp == nil {
+			continue
+		}
+		if usesCountdownSeries(e) {
+			// No pickup boost. Only the four-star character band changes.
+			bp.CostumesByRarity[model.RaritySSRare] = pool.FeaturedByGacha[e.GachaId].Costumes
+			bp.Featured = nil
+			continue
+		}
+		// Notices 1142, 1300 and 1620 name each Healer & Support
+		// selection. Notices 659 and 723 likewise restrict all four-star
+		// results on the Dusk and Monthly multi-steps in both regions.
+		support := jpSupport(e.GachaId, e.BannerAssetName)
+		restricted := support || e.GachaId == 533001 || e.GachaId == 534001
+		if !IsDatedJPSummon(e) && !restricted {
 			continue
 		}
 		switch e.GachaId {
@@ -284,11 +308,7 @@ func (pool *GachaCatalog) restrictDatedJPSummons(entries []store.GachaCatalogEnt
 		case 519001:
 			bp.Featured = nil // eligibility alone does not grant a pickup boost
 		}
-		if countdownSeries[e.GachaId] != 0 || e.GachaId == 610 {
-			// No pickup boost. Only the four-star character band changes.
-			bp.CostumesByRarity[model.RaritySSRare] = pool.FeaturedByGacha[e.GachaId].Costumes
-			bp.Featured = nil
-		} else if jpSupport(e.GachaId, e.BannerAssetName) || e.GachaId == 533001 || e.GachaId == 534001 {
+		if restricted {
 			// The same restriction applies to ordinary and guaranteed slots.
 			var costumes, weapons []GachaPoolItem
 			for _, it := range bp.Featured {
@@ -303,7 +323,7 @@ func (pool *GachaCatalog) restrictDatedJPSummons(entries []store.GachaCatalogEnt
 			}
 			bp.CostumesByRarity[model.RaritySSRare] = costumes
 			bp.WeaponsByRarity[model.RaritySSRare] = weapons
-			if e.GachaId == 533001 {
+			if support || e.GachaId == 533001 {
 				// Notice 659 names five paired and twelve standalone
 				// Barrier weapons. The JP panel specifies no pickup bonus.
 				bp.Featured = nil

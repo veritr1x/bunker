@@ -35,6 +35,10 @@ def _draws(path, changed):
             and isinstance(draw.get("bonuses", []), list)
         )
 
+    def ids(row, field):
+        values = row.get(field)
+        return [i for i in values if type(i) is int and i > 0] if isinstance(values, list) else []
+
     # This file is optional. A damaged entry must not break browsing every other banner.
     result = {}
     for key, row in data.items():
@@ -46,11 +50,15 @@ def _draws(path, changed):
         ):
             continue
         info = {"asset": row["asset"], "medal": row.get("medal"), "only": row.get("only") is True}
-        for field in ("costumes", "weapons"):
-            ids = row.get(field)
-            info[field] = [i for i in ids if isinstance(i, int)] if isinstance(ids, list) else []
+        info["weaponPool"] = row.get("weaponPool") is True
+        for field in ("costumes", "weapons", "pool"):
+            info[field] = ids(row, field)
         phases = row.get("draws")
-        info["draws"] = [p for p in phases if valid(p)] if isinstance(phases, list) else []
+        info["draws"] = [
+            {**p, **{field: ids(p, field) for field in ("selection", "weapons") if field in p}}
+            for p in (phases if isinstance(phases, list) else [])
+            if valid(p)
+        ]
         result[key] = info
     return result
 
@@ -90,10 +98,24 @@ def summon_info(entry, rows):
             return {"name": c._plain(row["name"]), "family": family, "id": pid, "link": bunker_ui.entry(family, row), "n": count}  # noqa: SLF001 - shared read-only android_content helpers
         return None
 
-    featured = c._cards([(c.COSTUME, i) for i in info.get("costumes", [])] + [(c.WEAPON, i) for i in info.get("weapons", [])])  # noqa: SLF001 - shared read-only android_content helpers
+    # Resolve portraits and links once, even for a five-step banner with
+    # different guaranteed slots. Keep those cards attached to their step.
+    lineup = info.get("costumes") or info.get("pool", [])
+    primary = [(c.COSTUME, i) for i in lineup] + [(c.WEAPON, i) for i in info.get("weapons", [])]
+    selections = [
+        [(c.COSTUME, i) for i in draw.get("selection", [])] + [(c.WEAPON, i) for i in draw.get("weapons", [])]
+        for draw in info.get("draws", [])
+    ]
+    cards = c._cards(primary + [item for group in selections for item in group])  # noqa: SLF001 - shared read-only android_content helpers
     if entry.get("japanese"):
-        for card in featured:
+        for card in cards:
             card["name"] = c._plain(card["name"])  # noqa: SLF001 - shared read-only android_content helpers
+    by_id = {(card["kind"], card["id"]): card for card in cards} if any(selections) else {}
+
+    def resolve(group):
+        keys = (("costume" if kind == c.COSTUME else "weapon", pid) for kind, pid in group)
+        return [by_id[key] for key in dict.fromkeys(keys) if key in by_id]
+
     medal = info.get("medal")
     related = [
         {"id": r["id"], "name": r["name"], "ref": r["ref"]}
@@ -102,16 +124,21 @@ def summon_info(entry, rows):
     ]
     shard = bunker_ui.names("consumable").get(medal, {})
     draws = []
-    for draw in info.get("draws", []):
+    for draw, group in zip(info.get("draws", []), selections, strict=True):
         bonuses = [
             reward(b.get("PossessionType"), b.get("PossessionId"), b.get("Count")) for b in draw.get("bonuses", []) if isinstance(b, dict)
         ]
         ticket = bunker_ui.names("consumable").get(draw.get("item"), {}) if draw["currency"] == 1 else {}
-        draws.append({**draw, "bonuses": [item for item in bonuses if item], "ticket": c._plain(ticket.get("name") or "")})  # noqa: SLF001 - shared read-only android_content helpers
+        option = {**draw, "bonuses": [item for item in bonuses if item], "ticket": c._plain(ticket.get("name") or "")}  # noqa: SLF001 - shared read-only android_content helpers
+        option.pop("weapons", None)
+        if group:
+            option["selection"] = resolve(group)
+        draws.append(option)
     return {
         "draws": draws,
-        "featured": featured,
-        "only": bool(info.get("only")),
+        "featured": resolve(primary) if any(selections) else cards,
+        "only": bool(info.get("only") or info.get("pool")),
+        "weaponPool": bool(info.get("weaponPool")),
         "shared": related,
         "shard": c._plain(shard.get("name")) if shard.get("name_found") else "",  # noqa: SLF001 - shared read-only android_content helpers
     }
@@ -210,9 +237,14 @@ def search_index(cfg, *, facets=False):
         info = draws.get(str(gacha)) or {}
         if not asset or info.get("asset") != asset:
             info = {}
-        featured = {actors.get(i, "") for i in info.get("costumes", [])}
-        lineup = {names[c.COSTUME].get(i, "") for i in info.get("costumes", [])}
-        lineup.update(names[c.WEAPON].get(i, "") for i in info.get("weapons", []))
+        costumes = set(info.get("costumes", []))
+        weapons = set(info.get("weapons", []))
+        for phase in info.get("draws", []):
+            costumes.update(phase.get("selection", []))
+            weapons.update(phase.get("weapons", []))
+        featured = {actors.get(i, "") for i in costumes}
+        lineup = {names[c.COSTUME].get(i, "") for i in costumes}
+        lineup.update(names[c.WEAPON].get(i, "") for i in weapons)
         names_found = " ".join(sorted((words | cast | featured | lineup) - {""}))
         result[item] = {"text": names_found, "cast": sorted(cast - {""}), "equipment": bool(words)} if facets else names_found
         if facets and info:

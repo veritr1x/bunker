@@ -227,15 +227,22 @@ func selectJapanese(entries []store.GachaCatalogEntry, offers []japaneseOffer, c
 				!slices.Contains(c.Summons.Japanese, o.Id) || (o.Home != 0 && !o.homeOpen) {
 				e.EndDatetime = patcherExpiry
 			}
-			// Fire-Guaranteed Ver. 1 constrains just the existing 4★ slot.
-			if g := japaneseById[o.Id].Guarantee; g != "" {
-				for _, p := range e.PricePhases {
-					if p.FixedCount == 1 && p.FixedRarityMin == model.RaritySSRare {
-						phaseRules[p.PhaseId] = PhaseRule{Guar: g}
-					}
-				}
-			}
+			applyRegionalGuarantee(*e, japaneseById[o.Id].Guarantee)
 			break
+		}
+	}
+}
+
+// Fire-Guaranteed Ver. 1 constrains just the existing 4★ slot.
+func applyRegionalGuarantee(e store.GachaCatalogEntry, guarantee string) {
+	if guarantee == "" {
+		return
+	}
+	for _, p := range e.PricePhases {
+		if p.FixedCount == 1 && p.FixedRarityMin == model.RaritySSRare {
+			rule := phaseRules[p.PhaseId]
+			rule.Guar = guarantee
+			phaseRules[p.PhaseId] = rule
 		}
 	}
 }
@@ -276,16 +283,20 @@ func (pool *GachaCatalog) japaneseWeapons(element string) []int32 {
 	return ids
 }
 
-// Replace calendar inference only on approved Global offers. A date shared
-// with a character debut does not turn a weapon pickup into that debut.
+// The native JP elemental offers use the same panel as their optional
+// Global versions. Keep native scheduling and availability independent.
 func (pool *GachaCatalog) regionalFeatured(entries []store.GachaCatalogEntry) {
 	picks := map[int32]summonRule{}
+	japan := isJapaneseMaster()
 	for _, e := range entries {
-		if !e.JapaneseCampaign {
-			continue
-		}
 		id := e.GachaId
 		r := japaneseById[id]
+		if !e.JapaneseCampaign {
+			if !japan || !r.Native || r.Asset != e.BannerAssetName {
+				continue
+			}
+			applyRegionalGuarantee(e, r.Guarantee)
+		}
 		delete(pool.FeaturedByGacha, id)
 		if r.Featured != nil {
 			picks[id] = summonRule{Featured: r.Featured}
@@ -456,9 +467,6 @@ func (pool *GachaCatalog) regionalPools(entries []store.GachaCatalogEntry) {
 			for _, cid := range r.AdditionalCostumes {
 				if c, ok := pool.CostumeById[cid]; ok && c.RarityType == four && allowed(pool.CostumeWeaponMap[cid]) {
 					cs = append(cs, c)
-					if w, ok := pool.WeaponById[pool.CostumeWeaponMap[cid]]; ok {
-						ws = append(ws, w)
-					}
 				}
 			}
 			bp.WeaponsByRarity[four] = slices.DeleteFunc(uniqueRegional(ws), func(it GachaPoolItem) bool { return !allowed(it.PossessionId) })

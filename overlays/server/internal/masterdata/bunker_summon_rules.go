@@ -339,6 +339,12 @@ func ApplyPanelPromotions(entries []store.GachaCatalogEntry, pool *GachaCatalog)
 				}
 			}
 			switch e.BannerAssetName {
+			case "limited_415":
+				// Notice 765 adds exactly three Abyssal costumes to the
+				// dated regular pool, without giving them pickup rates.
+				for _, id := range []int32{35017, 34026, 32015} {
+					addPoolCostume(pool, bp, id, 0)
+				}
 			case "limited_162":
 				delete(bp.CostumesByRarity, model.RaritySSRare)
 				bp.WeaponsOnlyFour = true
@@ -365,6 +371,7 @@ func ApplyPanelPromotions(entries []store.GachaCatalogEntry, pool *GachaCatalog)
 	abilities := weaponAbilities()
 	pool.applyWeaponLineups(weaponLineups, abilities)
 	pool.restrictDatedJPSummons(entries)
+	pool.applyNoticeLineups(entries)
 	// Released items: those some summon featured. The data also holds
 	// costumes that never came out, with placeholder names.
 	released := map[int32]bool{}
@@ -430,6 +437,7 @@ func ApplyPanelPromotions(entries []store.GachaCatalogEntry, pool *GachaCatalog)
 	}
 	applyArtCards(entries, artCards, pool)
 	pool.regionalPanels(entries)
+	pool.checkPanelItems(entries)
 	writeFilterCostumes(entries, pool)
 	if gametime.CurrentCalendar() == nil {
 		writeSummonDetails(entries, pool)
@@ -476,11 +484,6 @@ func (pool *GachaCatalog) applyOnlyLineups() {
 		}
 		if len(lineup) > 0 {
 			bp.CostumesByRarity[model.RaritySSRare] = lineup
-			// The weekly guarantee narrows the character list without a pickup boost.
-			switch id {
-			case 10016, 10094, 10095, 10107, 10108:
-				bp.Featured = nil
-			}
 		}
 	}
 }
@@ -509,8 +512,8 @@ func newWeaponLineups(file summonRulesFile, entries []store.GachaCatalogEntry) m
 
 // applyWeaponLineups makes a summon's ★4 weapons its lineup: the ★4 weapons
 // with its ability, or its listed ones, once BuildBannerPools has given it the
-// standard pool. abilities is each weapon's abilities. Characters and ★3
-// weapons stay.
+// standard pool. A Barrier skill also restricts character weapons. The
+// three-star pool stays unchanged.
 func (pool *GachaCatalog) applyWeaponLineups(lineups map[int32]weaponLineup, abilities map[int32][]int32) {
 	for id, l := range lineups {
 		bp := pool.BannerPools[id]
@@ -527,6 +530,14 @@ func (pool *GachaCatalog) applyWeaponLineups(lineups map[int32]weaponLineup, abi
 		sort.Slice(lineup, func(a, b int) bool { return lineup[a].PossessionId < lineup[b].PossessionId })
 		if len(lineup) > 0 {
 			bp.WeaponsByRarity[model.RaritySSRare] = lineup
+			if l.Ability != 0 {
+				// Notice 962 applies the Barrier requirement to every
+				// four-star weapon, including ones awarded with a costume.
+				cs := bp.CostumesByRarity[model.RaritySSRare]
+				bp.CostumesByRarity[model.RaritySSRare] = slices.DeleteFunc(slices.Clone(cs), func(c GachaPoolItem) bool {
+					return !slices.Contains(abilities[pool.CostumeWeaponMap[c.PossessionId]], l.Ability)
+				})
+			}
 		}
 	}
 }
@@ -1047,11 +1058,11 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 	return entries
 }
 
-// Box prizes and fixed selections have their own lineups. A regular
-// release on the same day must not add its pickups to those draws. The
-// explicit rules (including Hunter and Abyssal) are still applied below.
+// Daily, box and ticket draws have their own lineups. In particular,
+// the JP daily draws on January 1 must not inherit New Year's pickups.
+// Explicit rules (including Hunter and Abyssal) are still applied below.
 func usesCatalogPickups(e store.GachaCatalogEntry) bool {
-	if e.GachaLabelType == model.GachaLabelChapter || e.GachaLabelType == model.GachaLabelEvent {
+	if e.GachaLabelType != model.GachaLabelPremium || ticketOnly(e) {
 		return false
 	}
 	if e.MedalConsumableItemId == 0 {
@@ -1076,8 +1087,17 @@ func (pool *GachaCatalog) ApplyRuleFeatured() {
 	if isJapaneseMaster() {
 		file.prepareJapanSummons()
 	}
+	// Optional campaigns can differ on the next rebuild or region switch.
+	onlyLineups = map[int32]bool{}
 	pool.applyRuleFeatured(file.Rules)
 	pool.applyNewFeatured(file)
+	// Weekly summons guarantee their own character(s) whenever a four-star
+	// character appears (e.g. notice 671). Each rerun has its own shard.
+	for id := range pool.FeaturedByGacha {
+		if weeklySummon(id) {
+			onlyLineups[id] = true
+		}
+	}
 	pool.loadElements()
 }
 

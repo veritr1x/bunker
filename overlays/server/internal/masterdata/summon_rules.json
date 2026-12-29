@@ -3129,9 +3129,9 @@
    "asset": "limited_600",
    "end": 1706860799000,
    "id": 600,
-   "notice": 0,
+   "notice": 1592,
    "pair": 0,
-   "src": "banner row; art: Story Completion Countdown x10 free per day",
+   "src": "notice 1592, weekly costume pool without pickup rates",
    "start": 1705996800000,
    "steps": [
     {
@@ -3142,15 +3142,16 @@
      "price": 0
     }
    ],
-   "jp_home_start": 1705975200000
+   "jp_home_start": 1705975200000,
+   "pool_at_start": true
   },
   {
    "asset": "limited_601",
    "end": 1707465599000,
    "id": 601,
-   "notice": 0,
+   "notice": 1592,
    "pair": 0,
-   "src": "banner row; art: Story Completion Countdown x10 free per day",
+   "src": "notice 1592, weekly costume pool without pickup rates",
    "start": 1706860800000,
    "steps": [
     {
@@ -3161,15 +3162,16 @@
      "price": 0
     }
    ],
-   "jp_home_start": 1706799600000
+   "jp_home_start": 1706799600000,
+   "pool_at_start": true
   },
   {
    "asset": "limited_602",
    "end": 1708070399000,
    "id": 602,
-   "notice": 0,
+   "notice": 1592,
    "pair": 0,
-   "src": "banner row; art: Story Completion Countdown x10 free per day",
+   "src": "notice 1592, weekly costume pool without pickup rates",
    "start": 1707465600000,
    "steps": [
     {
@@ -3180,15 +3182,16 @@
      "price": 0
     }
    ],
-   "jp_home_start": 1707404400000
+   "jp_home_start": 1707404400000,
+   "pool_at_start": true
   },
   {
    "asset": "limited_603",
    "end": 1708675199000,
    "id": 603,
-   "notice": 0,
+   "notice": 1592,
    "pair": 0,
-   "src": "banner row; art: Story Completion Countdown x10 free per day",
+   "src": "notice 1592, weekly costume pool without pickup rates",
    "start": 1708070400000,
    "steps": [
     {
@@ -3199,15 +3202,16 @@
      "price": 0
     }
    ],
-   "jp_home_start": 1708009200000
+   "jp_home_start": 1708009200000,
+   "pool_at_start": true
   },
   {
    "asset": "limited_604",
    "end": 1709279999000,
    "id": 604,
-   "notice": 0,
+   "notice": 1592,
    "pair": 0,
-   "src": "banner row; art: Story Completion Countdown x10 free per day",
+   "src": "notice 1592, weekly costume pool without pickup rates",
    "start": 1708675200000,
    "steps": [
     {
@@ -3218,15 +3222,16 @@
      "price": 0
     }
    ],
-   "jp_home_start": 1708614000000
+   "jp_home_start": 1708614000000,
+   "pool_at_start": true
   },
   {
    "asset": "limited_605",
    "end": 1709884799000,
    "id": 605,
-   "notice": 0,
+   "notice": 1592,
    "pair": 0,
-   "src": "banner row; art: Story Completion Countdown x10 free per day",
+   "src": "notice 1592, weekly costume pool without pickup rates",
    "start": 1709280000000,
    "steps": [
     {
@@ -3237,7 +3242,8 @@
      "price": 0
     }
    ],
-   "jp_home_start": 1709218800000
+   "jp_home_start": 1709218800000,
+   "pool_at_start": true
   },
   {
    "asset": "limited_607",
@@ -3275,9 +3281,9 @@
    "asset": "limited_609",
    "end": 1710489599000,
    "id": 609,
-   "notice": 0,
+   "notice": 1592,
    "pair": 0,
-   "src": "banner row; art: Story Completion Countdown x10 free per day",
+   "src": "notice 1592, weekly costume pool without pickup rates",
    "start": 1709884800000,
    "steps": [
     {
@@ -3288,15 +3294,16 @@
      "price": 0
     }
    ],
-   "jp_home_start": 1709823600000
+   "jp_home_start": 1709823600000,
+   "pool_at_start": true
   },
   {
    "asset": "limited_610",
    "end": 1711785599000,
    "id": 610,
-   "notice": 0,
+   "notice": 1592,
    "pair": 0,
-   "src": "banner row; art: Story Completion Countdown x10 free per day",
+   "src": "notice 1592, weekly costume pool without pickup rates",
    "start": 1710489600000,
    "steps": [
     {
@@ -3307,7 +3314,8 @@
      "price": 0
     }
    ],
-   "jp_home_start": 1710428400000
+   "jp_home_start": 1710428400000,
+   "pool_at_start": true
   },
   {
    "asset": "limited_615",
@@ -5101,9 +5109,14 @@
     {
      "cur": "paid",
      "draws": 10,
-     "guar": "set10:feat",
+     "guar": "set10",
      "price": 3000,
-     "step": 3
+     "step": 3,
+     "set": [
+      35000,
+      31000,
+      34000
+     ]
     }
    ],
    "jp_start": 1680228000000,
@@ -5163,10 +5176,15 @@
     {
      "cur": "paid",
      "draws": 10,
-     "guar": "set10:feat",
+     "guar": "set10",
      "price": 3000,
      "rate": 2,
-     "step": 3
+     "step": 3,
+     "set": [
+      34012,
+      34011,
+      34010
+     ]
     }
    ],
    "jp_start": 1680228000000,
@@ -10805,9 +10823,12 @@
    "featured": {
     "c": [
      31016,
-     35016
+     35016,
+     34009,
+     33005,
+     32006
     ],
-    "src": "notice 543",
+    "src": "notice 543, including the three returning Summer costumes at increased rates",
     "w": [
      310401,
      350341
@@ -11005,7 +11026,7 @@
    "steps": []
   },
   "401": {
-   "src": "notice 642",
+   "src": "notice 642; regular pool through 2022-06-20 PST",
    "steps": [
     {
      "cur": "paid",
@@ -11014,7 +11035,12 @@
      "limit": 1,
      "price": 3000
     }
-   ]
+   ],
+   "featured": {
+    "none": true,
+    "src": "notice 642, no pickups"
+   },
+   "pool_through": 1655798399999
   },
   "405": {
    "featured": {
@@ -11057,7 +11083,7 @@
   },
   "410": {
    "end": 1665626399999,
-   "src": "notice 689",
+   "src": "notice 689; regular pool through 2022-07-21 PST",
    "start": 1662688800000,
    "steps": [
     {
@@ -11067,7 +11093,12 @@
      "limit": 1,
      "price": 0
     }
-   ]
+   ],
+   "featured": {
+    "none": true,
+    "src": "notice 689, no pickups"
+   },
+   "pool_through": 1658476799999
   },
   "412": {
    "featured": {
@@ -11126,7 +11157,7 @@
    ]
   },
   "415": {
-   "src": "notice 765",
+   "src": "notice 765; regular pool through 2022-08-26 PST",
    "steps": [
     {
      "cur": "paid",
@@ -11135,7 +11166,12 @@
      "limit": 1,
      "price": 3000
     }
-   ]
+   ],
+   "featured": {
+    "none": true,
+    "src": "notice 765, no pickups"
+   },
+   "pool_through": 1661587199999
   },
   "416": {
    "featured": {
@@ -11343,7 +11379,10 @@
      32020
     ],
     "only": true,
-    "src": "art"
+    "src": "notice 777 excludes the other volume’s costume and weapon",
+    "w": [
+     320401
+    ]
    },
    "src": "art: Limited-time character guaranteed upon summoning a ★★★★ (w/ character), ★★★★ rate x1.5"
   },
@@ -11353,7 +11392,10 @@
      32019
     ],
     "only": true,
-    "src": "art"
+    "src": "notice 776 excludes the other volume’s costume and weapon",
+    "w": [
+     320411
+    ]
    },
    "src": "art: Limited-time character guaranteed upon summoning a ★★★★ (w/ character), ★★★★ rate x1.5"
   },
@@ -11502,7 +11544,7 @@
    }
   },
   "433": {
-   "src": "notice 809",
+   "src": "notice 809; regular pool through 2022-08-31 PST",
    "steps": [
     {
      "cur": "free",
@@ -11511,7 +11553,12 @@
      "limit": 1,
      "price": 0
     }
-   ]
+   ],
+   "featured": {
+    "none": true,
+    "src": "notice 809, no pickups"
+   },
+   "pool_through": 1662019199999
   },
   "435": {
    "featured": {
@@ -11879,7 +11926,7 @@
      35006
     ],
     "only": true,
-    "src": "art"
+    "src": "notice 903, Abstract characters only"
    },
    "src": "notice 903 and art: free 10x every day, Abstract character guaranteed upon summoning a ★★★★ (w/ character)",
    "steps": [
@@ -12688,112 +12735,9 @@
     {
      "cur": "paid",
      "draws": 10,
-     "guar": "r4c:season1",
+     "guar": "r4c",
      "limit": 3,
-     "price": 3000,
-     "set": [
-      32000,
-      32003,
-      33000,
-      33002,
-      34001,
-      34002,
-      34003,
-      34005,
-      34011,
-      34012,
-      35001,
-      35002,
-      35003,
-      32006,
-      33005,
-      34009,
-      32007,
-      33007,
-      34013,
-      34014,
-      35008,
-      31004,
-      31005,
-      33003,
-      32001,
-      32004,
-      34004,
-      35005,
-      35006,
-      33009,
-      32005,
-      33006,
-      32009,
-      34017,
-      35010,
-      34015,
-      34018,
-      31011,
-      32011,
-      34019,
-      35012,
-      31009,
-      35009,
-      33010,
-      33011,
-      31008,
-      31013,
-      32013,
-      34020,
-      32008,
-      34016,
-      35013,
-      33012,
-      35011,
-      35014,
-      34022,
-      34023,
-      31014,
-      34024,
-      34025,
-      35015,
-      31015,
-      32015,
-      33013,
-      33015,
-      32016,
-      34026,
-      31016,
-      35016,
-      31017,
-      35017,
-      34028,
-      53001,
-      35018,
-      31019,
-      33016,
-      33017,
-      35020,
-      32019,
-      32020,
-      55001,
-      31021,
-      31022,
-      34032,
-      34033,
-      32022,
-      32023,
-      51001,
-      33019,
-      32024,
-      35023,
-      31023,
-      35024,
-      33021,
-      31024,
-      34035,
-      31025,
-      54001,
-      34037,
-      52001,
-      32026
-     ]
+     "price": 3000
     }
    ]
   },
@@ -13107,7 +13051,11 @@
       35029
      ]
     }
-   ]
+   ],
+   "featured": {
+    "none": true,
+    "src": "notice 1186 excludes Abyssal Belle; earlier Abyssal characters in slot ten"
+   }
   },
   "514001": {
    "featured": {
@@ -13180,7 +13128,34 @@
      "guar": "r3w",
      "price": 3000
     }
-   ]
+   ],
+   "featured": {
+    "c": [
+     34001,
+     34002,
+     34003,
+     34005,
+     34009,
+     34013,
+     34014,
+     34015,
+     34016,
+     34017,
+     34018,
+     34019,
+     34020,
+     34021,
+     34022,
+     34023,
+     34026,
+     34027,
+     34028,
+     34031,
+     34032
+    ],
+    "only": true,
+    "src": "notice 1217 and the corresponding medal exchange"
+   }
   },
   "52": {
    "featured": {
@@ -13338,7 +13313,7 @@
    ]
   },
   "527001": {
-   "src": "notice 702",
+   "src": "notice 702; regular pool through 2022-07-20 PST",
    "steps": [
     {
      "bonus": [
@@ -13421,7 +13396,12 @@
      "price": 3000,
      "step": 3
     }
-   ]
+   ],
+   "featured": {
+    "none": true,
+    "src": "notice 702, no pickups"
+   },
+   "pool_through": 1658390399999
   },
   "528": {
    "featured": {
@@ -14154,7 +14134,7 @@
    "steps": []
   },
   "539001": {
-   "src": "notice 848",
+   "src": "notice 848; corrected by notice 865; regular pool through 2022-10-21 PST",
    "steps": [
     {
      "bonus": [
@@ -14246,7 +14226,12 @@
      "rate": 2,
      "step": 5
     }
-   ]
+   ],
+   "featured": {
+    "none": true,
+    "src": "notice 848, no pickups"
+   },
+   "pool_through": 1666425599999
   },
   "540001": {
    "end": 1673834399999,
@@ -16027,7 +16012,22 @@
      "price": 3000,
      "rate": 2
     }
-   ]
+   ],
+   "featured": {
+    "c": [
+     31018,
+     31024,
+     31025,
+     32017,
+     33022,
+     34036,
+     35018,
+     35025,
+     35026
+    ],
+    "only": true,
+    "src": "notice 1452 and the corresponding medal exchange"
+   }
   },
   "580001": {
    "featured": {
@@ -16837,6 +16837,21 @@
    ]
   },
   "60": {
+   "featured": {
+    "src": "art: limited_60 water-affinity weapon pickup, same panel as 9000007",
+    "w": [
+     320001,
+     320031,
+     320061,
+     320071,
+     320081,
+     320091,
+     320101,
+     320111,
+     320121,
+     320131
+    ]
+   },
    "src": "notice 1500000060 and art: Perform a 10x summon for 1,500 paid gems",
    "steps": [
     {
@@ -19214,6 +19229,32 @@
     ],
     "only": true,
     "src": "weekly panel and exchange"
+   }
+  },
+  "184": {
+   "featured": {
+    "c": [
+     31016,
+     35016
+    ],
+    "src": "notice 544 excludes the returning Sunset Swimwear characters",
+    "w": [
+     310401,
+     350341
+    ]
+   }
+  },
+  "10003": {
+   "featured": {
+    "c": [
+     32004,
+     32008,
+     34005,
+     35009,
+     35011
+    ],
+    "only": true,
+    "src": "Weekly Summons C, shard 8038. The single same-day debut is only one of five exchange costumes."
    }
   }
  },

@@ -63,6 +63,9 @@ def collect(folder, server):
         selected.update(general - standard)
         if detail.get("only"):
             selected.update(featured)
+            # A restricted pool can contain regular costumes at ordinary
+            # odds. They still belong to this volume's selection.
+            selected.update(general.intersection(detail.get("costumes", ())))
             featured.clear()
         selected.difference_update(featured)
         general.difference_update(featured | selected)

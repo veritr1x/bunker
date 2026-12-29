@@ -767,6 +767,40 @@ class TestSummonTiles(TestTables):
         (self.save / "summon-details.json").unlink()
         assert bc.summon_info(by_id[self.ruler], rows) == {}
 
+    def test_summon_details_keep_rerun_pools_and_step_guarantees_separate(self, monkeypatch):
+        asset = "limited_410"
+        data = {
+            "410": {"asset": asset, "pool": [10, False, "invalid", -1]},
+            "433": {"asset": asset, "pool": [10, 11]},
+            "900": {
+                "asset": "step_up_900",
+                "costumes": [10],
+                "draws": [
+                    {"currency": 2, "n": 10, "price": 3000, "step": 1},
+                    {"currency": 2, "n": 10, "price": 3000, "step": 2, "selection": [11, 11], "weapons": [20]},
+                ],
+            },
+        }
+        (self.save / "summon-details.json").write_text(json.dumps(data))
+
+        def cards(ids):
+            return [{"kind": "costume" if kind == content.COSTUME else "weapon", "id": pid} for kind, pid in ids]
+
+        def details(key):
+            row = {"ref": "/schedule/summon/" + key, "art": "/banner/" + data[key]["asset"] + "/image"}
+            return bc.summon_info(row, [])
+
+        monkeypatch.setattr(content, "_cards", cards)
+        monkeypatch.setattr("bunker_ui.names", lambda *args, **kwargs: {})
+        assert details("410")["only"]
+        assert [item["id"] for item in details("410")["featured"]] == [10]
+        assert [item["id"] for item in details("433")["featured"]] == [10, 11]
+        info = details("900")
+        assert not info["only"]
+        assert info["featured"] == cards([(content.COSTUME, 10)])
+        assert "selection" not in info["draws"][0]
+        assert info["draws"][1]["selection"] == cards([(content.COSTUME, 11), (content.WEAPON, 20)])
+
     def test_the_page_gets_the_search_words_from_its_own_address(self, monkeypatch):
         """content.js asks for them the first time someone looks at the summons."""
         monkeypatch.setattr(ap, "get_config", lambda: CONFIG)

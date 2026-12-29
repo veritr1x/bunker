@@ -29,6 +29,8 @@ var (
 	imageHash     = regexp.MustCompile("^[0-9a-f]{64}$")
 	campaignImage = regexp.MustCompile(`<img class="(scene|headline)"[^>]* src="img/([0-9a-f]{64})\.webp"`)
 	panelImage    = regexp.MustCompile(`<img [^>]*src="img/([0-9a-f]{64})\.webp"`)
+	exampleGroup  = regexp.MustCompile(`(?s)<h4>[^<]+</h4><p>(?:<img class="star"[^>]*>)+</p>(?:<p data-(?:costume|weapon)="[0-9]+">.*?</p>)+`)
+	exampleItem   = regexp.MustCompile(`(?s)<p data-(?:costume|weapon)="([0-9]+)">.*?</p>`)
 )
 
 // SummonImages maps Unity image names to the lossless WebPs in notice pack 9.
@@ -177,6 +179,45 @@ func (s *Notices) japaneseNews(tab int) ([]*notice, map[int32]bool) {
 	return news, hide
 }
 
+// Reconstructed JP-only articles used launch catalog examples, including
+// crossover weapons unavailable on the chosen master. Only filter the
+// tagged example lists in the rendered copy. Never edit archived notices,
+// promotion art, or the event and exchange reward tables.
+func campaignExamples(body string, e store.GachaCatalogEntry, pool *masterdata.GachaCatalog) string {
+	if pool == nil || pool.BannerPools[e.GachaId] == nil || !exampleGroup.MatchString(body) {
+		return body
+	}
+	available := map[int32]bool{}
+	for _, p := range e.PricePhases {
+		for _, fixed := range []bool{false, true} {
+			if fixed && p.FixedCount == 0 || !fixed && p.FixedCount == p.DrawCount {
+				continue
+			}
+			for _, r := range japaneseRates(p, pool.BannerPools[e.GachaId], pool, fixed) {
+				if r.percent > 0 {
+					available[r.item.PossessionId] = true
+					if r.item.PossessionType == int32(model.PossessionTypeCostume) {
+						available[pool.CostumeWeaponMap[r.item.PossessionId]] = true
+					}
+				}
+			}
+		}
+	}
+	return exampleGroup.ReplaceAllStringFunc(body, func(group string) string {
+		kept := exampleItem.ReplaceAllStringFunc(group, func(row string) string {
+			id, _ := strconv.ParseInt(exampleItem.FindStringSubmatch(row)[1], 10, 32)
+			if available[int32(id)] {
+				return row
+			}
+			return ""
+		})
+		if !exampleItem.MatchString(kept) {
+			return ""
+		}
+		return kept
+	})
+}
+
 func serveJapanesePage(w http.ResponseWriter, r *http.Request, pack *Notices) bool {
 	if bunkerHolder == nil {
 		return false
@@ -219,6 +260,7 @@ func serveJapanesePage(w http.ResponseWriter, r *http.Request, pack *Notices) bo
 		if pack.load() {
 			if article := pack.japaneseNotice(*e); article != nil {
 				view := campaignHeadline(article)
+				view.Body = campaignExamples(view.Body, *e, bunkerHolder.Get().GachaPool)
 				view.Body = strings.Replace(view.Body, "<!--related-summons-->", pack.relatedCampaigns(id), 1)
 				pack.renderNotice(w, bunkertext.For(lang), lang, tabIndex(q.Get("tab")), view, []int32{id})
 				return true

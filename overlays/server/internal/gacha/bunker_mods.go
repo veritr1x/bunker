@@ -38,7 +38,7 @@ func (h *GachaHandler) applyJapaneseNoDuplicateFourStar(user *store.UserState, e
 		return
 	}
 	bp := h.Pool.BannerPools[entry.GachaId].AsOf(masterdata.GeneralPoolTime())
-	allowed := guaranteeCandidates(bp, h.Pool, rule)
+	allowed := h.Pool.GuaranteeCandidates(bp, rule)
 	swapFourStarSlots(user, items, bp, rand.Intn, fixed, allowed)
 }
 

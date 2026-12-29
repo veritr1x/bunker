@@ -282,7 +282,7 @@ func TestJPSeriesFollowsEachWeeksCutoff(t *testing.T) {
 	}
 	emblems := map[int32]int32{1: 21, 2: 21, 3: 19, 4: 19, 5: 19, 6: 1}
 	since := map[int64]int64{1: 100, 2: 101, 3: 200, 4: 20, 5: 20, 6: 20}
-	pool.applyJPSeries(entries, emblems, since)
+	pool.applyCountdownSeries(entries, emblems, since)
 	pool.restrictDatedJPSummons(entries)
 	tiers := pool.BannerPools[610].CostumesByRarity
 	if got := tiers[model.RaritySSRare]; len(got) != 2 || got[0].PossessionId != 1 || got[1].PossessionId != 3 {

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 
 	"lunar-tear/server/internal/model"
@@ -330,14 +331,16 @@ func writeContentJSON(path string, value any) error {
 }
 
 type summonDetail struct {
-	Japan    bool            `json:"japan,omitempty"`
-	Asset    string          `json:"asset"`
-	Medal    int32           `json:"medal,omitempty"`
-	Costumes []int32         `json:"costumes,omitempty"`
-	Weapons  []int32         `json:"weapons,omitempty"`
-	Only     bool            `json:"only,omitempty"`
-	Draws    []summonDraw    `json:"draws,omitempty"`
-	Pairs    map[int32]int32 `json:"pairs,omitempty"`
+	Japan      bool            `json:"japan,omitempty"`
+	Asset      string          `json:"asset"`
+	Medal      int32           `json:"medal,omitempty"`
+	Costumes   []int32         `json:"costumes,omitempty"`
+	Weapons    []int32         `json:"weapons,omitempty"`
+	Only       bool            `json:"only,omitempty"`
+	Pool       []int32         `json:"pool,omitempty"`
+	WeaponPool bool            `json:"weaponPool,omitempty"`
+	Draws      []summonDraw    `json:"draws,omitempty"`
+	Pairs      map[int32]int32 `json:"pairs,omitempty"`
 }
 
 type summonDraw struct {
@@ -351,7 +354,28 @@ type summonDraw struct {
 	Stars     int32                   `json:"stars,omitempty"`
 	Fixed     int32                   `json:"fixed,omitempty"`
 	Guarantee string                  `json:"guarantee,omitempty"`
+	Selection []int32                 `json:"selection,omitempty"`
+	Weapons   []int32                 `json:"weapons,omitempty"`
 	Bonuses   []store.GachaBonusEntry `json:"bonuses,omitempty"`
+}
+
+// Use the same candidates as the draw, including the element and the
+// featured part of a combined guarantee. Plain rarity minimums and general
+// character guarantees don't need a second copy of the entire lineup.
+func (s *summonDraw) selection(pool *GachaCatalog, bp *BannerPool, rule PhaseRule) {
+	_, affinity, _ := strings.Cut(rule.Guar, ":")
+	_, elemental := ElementByName(affinity)
+	if bp == nil || !elemental && len(rule.Set) == 0 && len(bp.FixedWeapons) == 0 {
+		return
+	}
+	for _, it := range pool.GuaranteeCandidates(bp.ForPhase(rule), rule) {
+		switch it.PossessionType {
+		case int32(model.PossessionTypeCostume):
+			s.Selection = append(s.Selection, it.PossessionId)
+		case int32(model.PossessionTypeWeapon):
+			s.Weapons = append(s.Weapons, it.PossessionId)
+		}
+	}
 }
 
 // Use each summon's own lineup, never its promotion illustrations or its
@@ -366,23 +390,26 @@ func summonDetails(entries []store.GachaCatalogEntry, pool *GachaCatalog) map[in
 		d := summonDetail{Asset: e.BannerAssetName, Medal: e.MedalConsumableItemId, Japan: japan}
 		fs := pool.FeaturedByGacha[e.GachaId]
 		freeFestival := e.BannerAssetName == "limited_65" && e.PoolThrough > 0
-		countdown := e.SharedDrawId != 0
-		if bp := pool.BannerPools[e.GachaId]; (freeFestival || countdown) && bp != nil {
+		bp := pool.BannerPools[e.GachaId]
+		countdown := e.SharedDrawId != 0 || usesCountdownSeries(e)
+		if bp != nil && (freeFestival || countdown || jpSupport(e.GachaId, e.BannerAssetName) ||
+			e.GachaId == 533001 || weaponLineups[e.GachaId].Ability != 0) {
 			d.Only = true
 			fs.Costumes = bp.CostumesByRarity[model.RaritySSRare]
 		}
-		if e.JumpstartHours > 0 && len(e.PricePhases) == 1 {
-			if bp := pool.BannerPools[e.GachaId]; bp != nil {
-				rule, _ := PhaseRuleFor(e.PricePhases[0].PhaseId)
-				d.Only = true
-				fs.Costumes = JumpstartLineup(bp, pool, rule)
+		if bp != nil && e.JumpstartHours > 0 && len(e.PricePhases) == 1 {
+			rule, _ := PhaseRuleFor(e.PricePhases[0].PhaseId)
+			d.Only = true
+			fs.Costumes = JumpstartLineup(bp, pool, rule)
+		}
+		if r := japaneseById[e.GachaId]; e.JapaneseCampaign && bp != nil && (len(r.Selection) != 0 || len(r.AllFourStarTypes) != 0) {
+			d.Only = true
+			fs.Costumes = bp.CostumesByRarity[model.RaritySSRare]
+			if len(r.AllFourStarTypes) != 0 {
+				fs.Weapons = bp.WeaponsByRarity[model.RaritySSRare]
 			}
 		}
-		if e.JapaneseCampaign && pool.BannerPools[e.GachaId] != nil && len(japaneseById[e.GachaId].Selection) != 0 {
-			d.Only = true
-			fs.Costumes = pool.BannerPools[e.GachaId].CostumesByRarity[model.RaritySSRare]
-		}
-		if bp := pool.BannerPools[e.GachaId]; bp != nil && onlyLineups[e.GachaId] {
+		if bp != nil && onlyLineups[e.GachaId] {
 			// applyOnlyLineups leaves the standard pool alone if no
 			// featured costume reaches four stars.
 			for _, it := range fs.Costumes {
@@ -411,7 +438,7 @@ func summonDetails(entries []store.GachaCatalogEntry, pool *GachaCatalog) map[in
 		for _, it := range fs.Weapons {
 			d.Weapons = append(d.Weapons, it.PossessionId)
 		}
-		if bp := pool.BannerPools[e.GachaId]; e.BannerAssetName == "limited_162" && bp != nil {
+		if e.BannerAssetName == "limited_162" && bp != nil {
 			// Show the actual unpaired weapons, including the three-star tier.
 			for _, rarity := range []int32{model.RaritySSRare, model.RaritySRare} {
 				for _, w := range bp.WeaponsByRarity[rarity] {
@@ -419,6 +446,7 @@ func summonDetails(entries []store.GachaCatalogEntry, pool *GachaCatalog) map[in
 				}
 			}
 		}
+		hasSelection := false
 		for _, p := range e.PricePhases {
 			s := summonDraw{Step: p.StepNumber, Draws: p.DrawCount, Price: p.Price, Currency: p.PriceType,
 				Stars: p.FixedRarityMin / 10, Fixed: p.FixedCount, Bonuses: p.Bonuses}
@@ -431,8 +459,39 @@ func summonDetails(entries []store.GachaCatalogEntry, pool *GachaCatalog) map[in
 			}
 			if rule, ok := PhaseRuleFor(p.PhaseId); ok && p.FixedCount > 0 {
 				s.Guarantee = rule.Guar
+				// A guarantee is local to this step. It can add costumes
+				// which are absent from the other nine slots.
+				if e.JumpstartHours == 0 && !e.JapanesePreview {
+					s.selection(pool, bp, rule)
+					hasSelection = hasSelection || len(s.Weapons) > 0
+					if len(s.Selection) > 0 {
+						hasSelection = true
+						if len(e.PricePhases) == 1 && p.FixedCount == p.DrawCount {
+							d.Only, d.Costumes, s.Selection = true, s.Selection, nil
+						} else if !d.Only && len(bp.Featured) == 0 {
+							// The shard shop also lists this step's characters.
+							// They have no pickup rate in the regular slots.
+							d.Costumes = nil
+						}
+					}
+				}
 			}
 			d.Draws = append(d.Draws, s)
+		}
+		if bp != nil && !e.JapanesePreview {
+			if weaponLineups[e.GachaId].Ability != 0 {
+				for _, w := range bp.WeaponsByRarity[model.RaritySSRare] {
+					d.Weapons = append(d.Weapons, w.PossessionId)
+				}
+			}
+			d.WeaponPool = len(d.Weapons) != 0 && len(bp.Featured) == 0
+			// A regular pool is useful in the inspector but must never
+			// turn into promoted characters in search or the Archive.
+			if !hasSelection && len(d.Costumes) == 0 && len(d.Weapons) == 0 && !bp.WeaponsOnlyFour {
+				for _, c := range bp.CostumesByRarity[model.RaritySSRare] {
+					d.Pool = append(d.Pool, c.PossessionId)
+				}
+			}
 		}
 		if e.JapanesePreview {
 			// Project the optional lineup into Content only. Do not change
@@ -442,6 +501,7 @@ func summonDetails(entries []store.GachaCatalogEntry, pool *GachaCatalog) map[in
 			for i, draw := range d.Draws {
 				if r.Guarantee != "" && draw.Fixed == 1 && draw.Stars == 4 {
 					d.Draws[i].Guarantee = r.Guarantee
+					d.Draws[i].selection(pool, bp, PhaseRule{Guar: r.Guarantee})
 				}
 			}
 		}

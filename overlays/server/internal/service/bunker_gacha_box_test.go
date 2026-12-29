@@ -357,11 +357,19 @@ func TestSummonLineupsFromArtAndNotices(t *testing.T) {
 		}
 	}
 	// The exchange's offers when each rerun started: 2023-08-18, then 2024-02-18.
-	if l := bp(9505071).WeaponsByRarity[ss]; len(l) != 29 {
-		t.Errorf("9505071 ★4 weapons: %d", len(l))
-	}
-	if l := bp(9505072).WeaponsByRarity[ss]; len(l) != 33 {
-		t.Errorf("9505072 ★4 weapons: %d", len(l))
+	// Eleven weapons in each offer come with their characters. They must
+	// never also roll as standalone weapons (notices 1300 and 1620).
+	for id, total := range map[int32]int{9505071: 29, 9505072: 33} {
+		b := bp(id)
+		cs, ws := b.CostumesByRarity[ss], b.WeaponsByRarity[ss]
+		if len(cs) != 11 || len(ws)+len(cs) != total || len(b.Featured) != 0 {
+			t.Errorf("%d: %d paired, %d standalone, %d boosted", id, len(cs), len(ws), len(b.Featured))
+		}
+		for _, w := range ws {
+			if c.GachaPool.IsCharacterWeapon(w.PossessionId) {
+				t.Errorf("%d offers paired weapon %d alone", id, w.PossessionId)
+			}
+		}
 	}
 	for _, e := range c.GachaEntries {
 		if e.GachaId == 9505061 {

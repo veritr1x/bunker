@@ -145,7 +145,7 @@ func (pool *GachaCatalog) buildGeneralPool(entries []store.GachaCatalogEntry) {
 
 	since := pool.catalogDates()
 
-	pool.applyJPSeries(entries, emblem, since)
+	pool.applyCountdownSeries(entries, emblem, since)
 
 	general := map[int32]bool{}
 	costumesBy := map[int32][]GachaPoolItem{}
@@ -329,11 +329,10 @@ func abyssalStepOne(e store.GachaCatalogEntry) bool {
 	return false
 }
 
-// Filter every featured lineup, including the regional overrides.
+// Filter every featured lineup, including the regional overrides. The draw
+// builder already skips paired weapons. Do the same before creating cards
+// and the Content index, including weapons paired to a different costume.
 func (pool *GachaCatalog) dropEventCostumes() {
-	if len(pool.eventCostumes) == 0 {
-		return
-	}
 	dropped := 0
 	for id, fs := range pool.FeaturedByGacha {
 		kept := fs.Costumes[:0:0]
@@ -345,6 +344,13 @@ func (pool *GachaCatalog) dropEventCostumes() {
 			kept = append(kept, c)
 		}
 		fs.Costumes = kept
+		weapons := fs.Weapons[:0:0]
+		for _, w := range fs.Weapons {
+			if !pool.IsCharacterWeapon(w.PossessionId) {
+				weapons = append(weapons, w)
+			}
+		}
+		fs.Weapons = weapons
 		pool.FeaturedByGacha[id] = fs
 	}
 	log.Printf("[GachaPool] %d event costumes left out of featured lineups", dropped)
