@@ -17,24 +17,9 @@ static void filter_preferences(int restore) {
     filter_saved.count=0;
     if (!*filter_io.dir) return;
     snprintf(filter_saved.path,sizeof filter_saved.path,"%s/filter-choice-%d.txt",filter_io.dir,panel.tab);
-    FILE *f=fopen(filter_saved.path,"rb");
-    if (!f) return;
-    FilterChoice c={0};
-    char line[256];
-    if (fgets(line,sizeof line,f) &&
-        sscanf(line,"v1 %d %d %d %d %d %d %u %d %d %d %d %d",
-               &c.tags,&c.weapon,&c.hero,&c.series,&c.sort,&c.reverse,&c.extra,
-               &c.year,&c.month,&c.pinned,&c.soon,&c.this_run)>=11 &&
-        c.hero>=0 && c.hero<=FILTER_SIZE(filter_heroes) && c.series>=0 && c.series<=FILTER_SIZE(filter_series) &&
-        c.sort>=0 && c.sort<=ORDER_END && c.month>=0 && c.month<=12 &&
-        fgets(line,sizeof line,f)) {
-        line[strcspn(line,"\r\n")]=0;
-        snprintf(c.query,sizeof c.query,"%.40s",line);
-        if (restore) panel.draft=c;
-        while (filter_saved.count<FILTER_MAX && fscanf(f,"%u",&filter_saved.pins[filter_saved.count])==1)
-            ++filter_saved.count;
-    }
-    fclose(f);
+    FilterChoice c;
+    if (filter_load_choice(filter_saved.path,&c,filter_saved.pins,&filter_saved.count,FILTER_MAX) && restore)
+        panel.draft=c;
     for (int i=0;i<panel.total;i++) {
         unsigned int id=filter_pin_id(panel.rows+i);
         for (int j=0;j<filter_saved.count;j++) if (filter_saved.pins[j]==id) panel.rows[i].favorite=1;
@@ -93,6 +78,7 @@ static void filter_read_details(void) {
         char *next=strchr(line,'\n');
         if (!next) break;
         *next++=0;
+        if (*line=='-') { line=next; continue; } // Source rows already matched.
         char *fields=line;
         long slot=strtol(fields,&fields,10);
         unsigned long flags=strtoul(fields,&fields,10);

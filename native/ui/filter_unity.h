@@ -1,7 +1,5 @@
 // Native Unity adapter for iOS and desktop. Reuse the game's header delegate
 // and message dialog, including its touch handler, focus and close animation.
-#define BUNKER_FILTER_UNITY
-#include "filter_options.h"
 #ifndef FILTER_TAP_ADDRESS
 #define FILTER_TAP_ADDRESS ((void *)tap)
 #endif
@@ -480,24 +478,6 @@ static void filter_trigger(void *header, int shown) {
     filter_visible(go,1);
 }
 
-static char *filter_read_index(const char *path) {
-    char *data=NULL;
-    FILE *f=path[0] ? fopen(path,"rb") : NULL;
-    if (!f) return NULL;
-    if (!fseek(f,0,SEEK_END)) {
-        long size=ftell(f);
-        if (size>0 && size<8*1024*1024 && !fseek(f,0,SEEK_SET)) {
-            data=malloc(size+1);
-            if (data) {
-                size_t n=fread(data,1,size,f);
-                data[n]=0;
-            }
-        }
-    }
-    fclose(f);
-    return data;
-}
-
 static void filter_utf8(void *s, char *out, size_t cap) {
     if (!s || strcmp(search_ui.class_name(search_ui.object_class(s)),"String")) return;
     const uint16_t *data=il2cpp.string_chars(s);
@@ -541,20 +521,9 @@ static int unity_filter_rows(int kind, void *items, int count, int restore) {
         int type;
         void *name=filter_row_data(kind,array_item(items,i),&r->id,&type);
         filter_utf8(name,r->key,sizeof r->key);
-        filter_row_dates(r,dates,panel.tab);
+        filter_describe_row(r,panel.tab,type,dates,panel.index);
         if (r->run_start) panel.has_dates=1;
-        r->info=kind==FILTER_SUMMONS ? filter_run_title(r->key,r->id) : NULL;
-        snprintf(r->name,sizeof r->name,"%s",r->info ? r->info->title : r->key);
-        filter_lower(r->name);
-        r->tags=filter_tags(panel.tab,r,type);
         if (kind==FILTER_EXCHANGE && filter_hidden_exchange[i]) r->tags|=EXCHANGE_HIDDEN;
-        r->costumes=r->info ? r->info->costumes : NULL;
-        if (panel.tab==PREMIUM_TAB && panel.index && strcmp(r->key,"bunker_all")) {
-            char id[550];
-            int len=snprintf(id,sizeof id,"\"%d:%s\":[",r->id,r->key);
-            char *hit=strstr(panel.index,id);
-            if (hit) r->costumes=hit+len;
-        }
         panel.available|=r->tags;
         for (const char *p=r->costumes;p && isdigit((unsigned char)*p);) {
             char *end;

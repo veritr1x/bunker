@@ -29,6 +29,10 @@ func TestFilterNameLocations(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(folder, "costumes.json"), data, 0600); err != nil {
 			t.Fatal(err)
 		}
+		events := []byte(`{"records":[{"id":510,"name":"Crossover","matched_text_key":"quest.event.chapter_title.500"}]}`)
+		if err := os.WriteFile(filepath.Join(folder, "event_quests.json"), events, 0600); err != nil {
+			t.Fatal(err)
+		}
 		tools := ""
 		if tc.tools != "" {
 			tools = filepath.Join(root, tc.tools)
@@ -36,6 +40,11 @@ func TestFilterNameLocations(t *testing.T) {
 		names := readFilterNames(filepath.Join(root, tc.save), tools)
 		if names[filterKey{1, 42}] != "Hero Traveler" {
 			t.Errorf("missing costume name in %s", tc.names)
+		}
+		f := filterSnapshot{names: names}
+		f.questSource(md.EntityMEventQuestChapter{EventQuestChapterId: 10000510, NameEventQuestTextId: 500, EventQuestType: 1})
+		if got := f.out.String(); got != "-2\t2\t10000510\t1\tCrossover\n" {
+			t.Errorf("missing rerun title in %s: %q", tc.names, got)
 		}
 	}
 }
@@ -78,6 +87,18 @@ func TestFilterExchangeSources(t *testing.T) {
 	})
 	if got := f.out.String(); got != "-1\t1\t1\t5\n-1\t1\t1\t7\n-1\t2\t2\t10000510\n" {
 		t.Fatalf("incorrect source links: %q", got)
+	}
+	f.out.Reset()
+	f.text = &gameText{}
+	rows[0].category = restoreQuests | restorePremium | 256
+	f.exchangeSources(rows, []md.EntityMEventQuestChapter{
+		{EventQuestChapterId: 510, EventQuestType: 1, EndDatetime: 100},
+		{EventQuestChapterId: 511, EventQuestType: 1, EndDatetime: 110},
+	}, nil)
+	// A matching unlinked row matters when deciding whether the entire
+	// choice would be empty. Duplicates and expired rows don't count.
+	if got := f.out.String(); got != "-2\t1\t5\t0\tone\n-2\t1\t7\t0\ttwo\n-2\t2\t511\t1\t\n-4\t0\t0\t\n-1\t1\t1\t5\n-1\t1\t1\t7\n" {
+		t.Fatalf("incorrect startup rows: %q", got)
 	}
 }
 
@@ -150,5 +171,11 @@ func TestFilterDrawOptions(t *testing.T) {
 	}
 	if _, err := fmt.Sscanf(rows[1], "0\t%d\t500", &flags); err != nil || flags != fRemaining|fHasPity|fPity {
 		t.Fatalf("wrong ten draw flags: %q", rows)
+	}
+	f.out.Reset()
+	f.drawOptions(sourceDetail, e.GachaId, &e)
+	want := "-2\t1\t112233\t384\t\n-3" + rows[0][1:] + "\n-3" + rows[1][1:] + "\n"
+	if got := f.out.String(); got != want {
+		t.Fatalf("restored price options differ from Summons: %q", got)
 	}
 }

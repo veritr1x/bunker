@@ -10,16 +10,53 @@ import (
 	"lunar-tear/server/internal/store"
 )
 
+// The first Exchange row reserves bits 16..19 for restoring saved filters.
+// Only send the (larger) offer and quest details when a choice needs them.
+const (
+	restorePremium = 1 << (16 + iota)
+	restoreQuests
+	premiumDetails
+	questDetails
+)
+
+const (
+	sourceRow    = -2
+	sourceDetail = -3
+)
+
+func (f *filterSnapshot) questSource(c md.EntityMEventQuestChapter) {
+	textID := c.NameEventQuestTextId
+	if textID == 0 {
+		textID = c.EventQuestChapterId
+	}
+	title := f.names[filterKey{filterQuestTitle, textID}]
+	if title == "" {
+		title = f.text.text("quest.event.chapter_title." + strconv.Itoa(int(textID)))
+	}
+	fmt.Fprintf(&f.out, "-2\t2\t%d\t%d\t%s\n", c.EventQuestChapterId, c.EventQuestType, strings.Join(strings.Fields(title), " "))
+}
+
 // Before the ordinary offers, report which current Premium or Subquest rows
 // lead to each exchange. Negative slots are ignored by older detail readers.
 // A shared shop gets one link per source, regardless of its number of offers.
 func (f *filterSnapshot) exchangeSources(rows []filterRequest, chapters []md.EntityMEventQuestChapter, links []md.EntityMEventQuestLink) {
+	if len(rows) == 0 {
+		return
+	}
+	request := rows[0].category
 	medals := map[int32][]int32{}
 	seen := bannerSeen{}
 	for _, e := range f.cat.GachaEntries {
 		if e.GachaLabelType != model.GachaLabelPremium || !gachaActiveAt(e, f.now) || !gachaUnlockedFor(e, f.u) ||
 			!seen.first(md.SummonRunKey(e.GachaId, e.BannerAssetName)) {
 			continue
+		}
+		if request&restorePremium != 0 {
+			slot := sourceRow
+			if request&premiumDetails != 0 {
+				slot = sourceDetail
+			}
+			f.drawOptions(slot, e.GachaId, &e)
 		}
 		if id := e.MedalConsumableItemId; id > 0 {
 			medals[id] = append(medals[id], e.GachaId)
@@ -32,10 +69,27 @@ func (f *filterSnapshot) exchangeSources(rows []filterRequest, chapters []md.Ent
 		}
 	}
 	events := map[int32][]int32{}
+	var quests []filterRequest
 	for _, c := range chapters {
-		if id := shops[c.EventQuestLinkId]; id > 0 && c.StartDatetime <= f.now && f.now < c.EndDatetime {
+		if c.StartDatetime > f.now || f.now >= c.EndDatetime {
+			continue
+		}
+		if request&restoreQuests != 0 {
+			if request&questDetails != 0 {
+				quests = append(quests, filterRequest{c.EventQuestChapterId, c.EventQuestType})
+			} else {
+				f.questSource(c)
+			}
+		}
+		if id := shops[c.EventQuestLinkId]; id > 0 {
 			events[id] = append(events[id], c.EventQuestChapterId)
 		}
+	}
+	if len(quests) != 0 {
+		f.quests(quests, true)
+	}
+	if request&(restorePremium|restoreQuests) != 0 {
+		f.out.WriteString("-4\t0\t0\t\n")
 	}
 	for i, row := range rows {
 		for _, id := range events[row.id] {
@@ -185,7 +239,7 @@ func (f *filterSnapshot) shops(rows []filterRequest) {
 	}
 }
 
-func (f *filterSnapshot) quests(rows []filterRequest) {
+func (f *filterSnapshot) quests(rows []filterRequest, sources bool) {
 	cat := f.cat.Quest
 	chapters := map[int32]md.EntityMEventQuestChapter{}
 	byType := map[int32][]md.EntityMEventQuestChapter{}
@@ -209,6 +263,10 @@ func (f *filterSnapshot) quests(rows []filterRequest) {
 			matches = []md.EntityMEventQuestChapter{c}
 		}
 		for _, c := range matches {
+			if sources {
+				f.questSource(c)
+				i = sourceDetail
+			}
 			for _, g := range groups[c.EventQuestSequenceGroupId] {
 				for _, id := range seq[g.EventQuestSequenceId] {
 					q, ok := cat.QuestById[id]

@@ -84,6 +84,15 @@ final class GameFilterOptions {
         query = other.query;
     }
 
+    // The portable v1 choice header uses numeric catalog indexes. Supply
+    // the saved names separately so native code can resolve them by name.
+    String sourceSettings(java.util.Set<String> pins) {
+        return "v1 "+selected+" "+weapons+" 0 0 0 0 "+Integer.toUnsignedString(extra)
+                +" "+year+" "+month+" "+(pinned?1:0)+" "+(soon?1:0)+" "+(thisRun?1:0)
+                +"\n"+character+"\n"+series+"\n"+SPACES.matcher(query.trim()).replaceAll(" ")+"\n"
+                +(pinned ? String.join(" ",pins) : "");
+    }
+
     boolean characterFilter() {
         return !character.isEmpty() || !series.isEmpty() || weapons != 0;
     }

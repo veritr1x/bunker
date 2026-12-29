@@ -153,7 +153,8 @@ On a local server, **Exchange** also follows the filters you apply in **Premium
 Summons** and **Subquests**. A shared exchange stays visible if any linked
 summon or quest still matches. Shops without a current link stay visible.
 To bring a hidden exchange back, clear the filter on its source screen with
-**Reset → OK**. After restarting, open that screen to restore its saved filter.
+**Reset → OK**. After a restart, Exchange automatically uses both saved
+filters, even if you open Exchange first.
 
 Under **Sort → Date Added**, choose **Oldest First** or **Newest First**.
 **Original release** uses the earliest known release in your region by

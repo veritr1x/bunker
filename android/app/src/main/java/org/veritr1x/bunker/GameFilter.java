@@ -261,6 +261,39 @@ final class GameFilter {
         return f != null && f.generation == token ? f.indices : null;
     }
 
+    private SharedPreferences preferences(int tab) {
+        return game.getSharedPreferences("game-filter-"+tab,Context.MODE_PRIVATE);
+    }
+
+    private static void loadOptions(SharedPreferences prefs, GameFilterOptions draft, boolean live, boolean calendar) {
+        draft.character=prefs.getString("character","");
+        draft.series=prefs.getString("series","");
+        draft.query=prefs.getString("query","");
+        draft.weapons=prefs.getInt("weapons",0);
+        draft.selected=prefs.getInt("selected",0);
+        draft.extra=live ? prefs.getInt("extra",0) : 0;
+        draft.year=prefs.getInt("year",0);
+        draft.month=prefs.getInt("month",0);
+        draft.thisRun=prefs.getBoolean("thisRun",false);
+        draft.pinned=prefs.getBoolean("pinned",false);
+        draft.soon=calendar && prefs.getBoolean("soon",false);
+        draft.sort=prefs.getInt("sort",GAME_ORDER);
+        draft.descending=prefs.getBoolean("descending",false);
+        if (!calendar && draft.sort==END_ORDER) {draft.sort=GAME_ORDER; draft.descending=false;}
+    }
+
+    // Called by Unity when Exchange opens before a source screen. Reuse
+    // the existing preferences, including choices made on older versions.
+    static String sourceFilter(int tab) {
+        GameFilter f=current.get();
+        if (f==null || (tab!=SUBQUEST && tab!=PREMIUM)) return null;
+        SharedPreferences prefs=f.preferences(tab);
+        GameFilterOptions saved=new GameFilterOptions();
+        loadOptions(prefs,saved,true,true);
+        if (!saved.active()) return null;
+        return saved.sourceSettings(prefs.getStringSet("pins",java.util.Collections.emptySet()));
+    }
+
     private void submit(GameFilterOptions changes, int[] visible, boolean reorderedOrFiltered) {
         applied = changes;
         indices = changes.active() || reorderedOrFiltered ? visible : new int[0];
@@ -336,7 +369,7 @@ final class GameFilter {
                 default -> label == CHAPTER || label == EVENT_SUMMON ? label : PREMIUM;
             };
             boolean summons = kind == SUMMON_PAGE;
-            prefs=game.getSharedPreferences("game-filter-"+tabType,Context.MODE_PRIVATE);
+            prefs=preferences(tabType);
             pins=new HashSet<>(prefs.getStringSet("pins",java.util.Collections.emptySet()));
             titles=new String[rows.length];
             keys=new String[rows.length];
@@ -420,6 +453,7 @@ final class GameFilter {
                 String[] header=in.readLine().split("\\t");
                 long now=Long.parseLong(header[2]);
                 for (String line;(line=in.readLine())!=null;) {
+                    if (line.startsWith("-")) continue; // Source rows already matched by native code.
                     String[] fields=line.split("\\t",4);
                     int slot=Integer.parseInt(fields[0]);
                     if (slot<0 || slot>=details.length) continue;
@@ -445,20 +479,7 @@ final class GameFilter {
         }
 
         void restore() {
-            draft.character=prefs.getString("character","");
-            draft.series=prefs.getString("series","");
-            draft.query=prefs.getString("query","");
-            draft.weapons=prefs.getInt("weapons",0);
-            draft.selected=prefs.getInt("selected",0);
-            draft.extra=live ? prefs.getInt("extra",0) : 0;
-            draft.year=prefs.getInt("year",0);
-            draft.month=prefs.getInt("month",0);
-            draft.thisRun=prefs.getBoolean("thisRun",false);
-            draft.pinned=prefs.getBoolean("pinned",false);
-            draft.soon=calendar && prefs.getBoolean("soon",false);
-            draft.sort=prefs.getInt("sort",GAME_ORDER);
-            draft.descending=prefs.getBoolean("descending",false);
-            if (!calendar && draft.sort==END_ORDER) {draft.sort=GAME_ORDER; draft.descending=false;}
+            loadOptions(prefs,draft,live,calendar);
             boolean inherited=tabType==EXCHANGE && (available&EXCHANGE_HIDDEN)!=0;
             if (!draft.active() && pins.isEmpty() && !inherited) return;
             int[] visible=matching();

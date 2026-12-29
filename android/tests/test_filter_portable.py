@@ -15,6 +15,7 @@ HAVE_CC = bool(shutil.which("cc"))
 @pytest.mark.skipif(not HAVE_CC, reason="requires a C compiler")
 class TestPortableFilter:
     def test_exchange_follows_applied_rows(self, tmp_path):
+        generate(ROOT / "android/summon-search.json", tmp_path / "filter_catalog.h")
         (tmp_path / "test.c").write_text(
             r"""
 #include <assert.h>
@@ -37,14 +38,23 @@ static void filter_row_data(int kind,void *item,int *id,int *type) {
 }
 #include "filter_request.h"
 
+static const char *snapshot="";
+static void save(const char *filename,const char *contents) {
+    FILE *f=fopen(filename,"wb");
+    assert(f);
+    fputs(contents,f);
+    fclose(f);
+}
+
 static void exchange(int count) {
     Row shops[6]={{8156},{8158},{6008},{6064},{7001},{8010}};
     filter_io_reset(FILTER_EXCHANGE,1);
     filter_query(FILTER_EXCHANGE,shops,count,-3,2);
     FILE *f=fopen("filter-rows.tsv","wb");
     assert(f);
-    fputs("2003\t1\t100\n"
-          "-1\t0\t1\t480\n-1\t0\t1\t481\n"  // shared medal
+    fputs("2003\t1\t100\n",f);
+    fputs(snapshot,f);
+    fputs("-1\t0\t1\t480\n-1\t0\t1\t481\n"  // shared medal
           "-1\t1\t1\t559001\n"
           "-1\t2\t2\t510\n-1\t3\t2\t10000510\n" // different Record runs
           "-1\t5\t1\t99\n-1\t5\t1\t480\n"      // unseen source wins
@@ -55,11 +65,45 @@ static void exchange(int count) {
 
 int main(void) {
     fclose(fopen("filter-ready","wb"));
+    // Start with choices written by the existing dialogs, no in-memory rows.
+    save("filter-choice-1.txt","v1 128 0 0 0 0 0 1 0 0 0 0 0\nmedal\n");
+    save("filter-choice-0.txt","v1 2 0 0 0 0 0 0 0 0 1 0 0\n\n510\n");
+    snapshot="-2\t1\t480\t128\tone\n-3\t1\t0\tmedal\n"
+             "-2\t1\t481\t2\ttwo\n-3\t1\t0\tmedal\n"
+             "-2\t1\t559001\t128\tthree\n-3\t1\t0\tbook\n-3\t0\t0\tmedal\n"
+             "-2\t2\t510\t1\tRecord\n-2\t2\t10000510\t1\tRecord\n-4\t0\t0\t\n";
+    exchange(6);
+    assert(filter_io.sources==(7<<16));
+    assert(!memcmp(filter_hidden_exchange,(uint8_t[]){0,1,0,1,0,0},6));
+    // No matching Premium banner this week. The saved quest choice still applies.
+    save("filter-choice-1.txt","v1 1 0 0 0 0 0 0 0 0 0 0\n\n");
+    exchange(6);
+    assert(filter_io.sources==(3<<16));
+    assert(!memcmp(filter_hidden_exchange,(uint8_t[]){0,0,0,1,0,0},6));
+    // A saved date choice follows the current run, and localised names
+    // still provide the campaign tags when no source dialog was opened.
+    save("filter-dates.json","{\"q510\":1672531200000,\"first.q510\":1609459200000,\"q10000510\":1672531200000}");
+    save("filter-choice-0.txt","v1 1024 0 0 0 0 0 0 2023 1 0 0 1\n\n");
+    snapshot="-2\t2\t510\t1\tコラボ\n-2\t2\t10000510\t1\tRecord\n-4\t0\t0\t\n";
+    exchange(6);
+    assert(!memcmp(filter_hidden_exchange,(uint8_t[]){0,0,0,1,0,0},6));
+    snapshot="-2\t2\t510\t1\tCrossover\n-2\t2\t10000510\t1\tRecord\n"; // incomplete
+    exchange(6);
+    assert(!memcmp(filter_hidden_exchange,(uint8_t[6]){0},6));
+    snapshot=""; // older server, no replay records
+    exchange(6);
+    assert(!memcmp(filter_hidden_exchange,(uint8_t[6]){0},6));
+    save("filter-choice-1.txt","v1 0 0 0 0 1 1 0 0 0 0 0 0\n\n480\n");
+    save("filter-choice-0.txt","bad data");
+    exchange(6);
+    assert(!filter_io.sources); // only sorted or pinned, no active criteria
     Row summons[]={{480,1},{481,1},{559001,1},{481,1}}, quests[]={{510,0},{10000510,0}};
     filter_remember_sources(FILTER_SUMMONS,summons,4,(uint8_t[]){0,0,0,1});
     filter_remember_sources(FILTER_QUESTS,quests,2,(uint8_t[]){1,0});
     filter_remember_sources(FILTER_SUMMONS,(Row[]){{480,2}},1,(uint8_t[]){1});
+    save("filter-choice-1.txt","v1 1 0 0 0 0 0 0 0 0 0 0\n\n");
     exchange(6);
+    assert(!filter_io.sources);
     assert(!memcmp(filter_hidden_exchange,(uint8_t[]){0,1,0,1,0,0},6));
     filter_remember_sources(FILTER_SUMMONS,summons,4,(uint8_t[]){0,0,1,0});
     exchange(6);
@@ -76,7 +120,7 @@ int main(void) {
             encoding="utf-8",
         )
         subprocess.run(  # noqa: S603
-            ["cc", "-std=c11", "-Wall", "-Werror", "-I", ROOT / "native/ui", "test.c", "-o", "test"],  # noqa: S607
+            ["cc", "-std=c11", "-Wall", "-Werror", "-I.", "-I", ROOT / "native/ui", "test.c", "-o", "test"],  # noqa: S607
             cwd=tmp_path,
             check=True,
         )

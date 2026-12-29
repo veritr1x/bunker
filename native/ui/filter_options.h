@@ -39,8 +39,40 @@ typedef struct {
     int tags, weapon, hero, series, sort, reverse;
     uint32_t extra;
     int year, month, pinned, soon, this_run;
+#ifdef __ANDROID__
+    char query[512]; // The Android text field accepts longer searches.
+#else
     char query[41];
+#endif
 } FilterChoice;
+
+static inline int filter_parse_choice(const char *line,FilterChoice *out) {
+    FilterChoice c={0};
+    if (sscanf(line,"v1 %d %d %d %d %d %d %u %d %d %d %d %d",
+               &c.tags,&c.weapon,&c.hero,&c.series,&c.sort,&c.reverse,&c.extra,
+               &c.year,&c.month,&c.pinned,&c.soon,&c.this_run)<11 ||
+        c.hero<0 || c.hero>FILTER_SIZE(filter_heroes) || c.series<0 || c.series>FILTER_SIZE(filter_series) ||
+        c.sort<0 || c.sort>ORDER_END || c.month<0 || c.month>12) return 0;
+    *out=c;
+    return 1;
+}
+
+static inline int filter_load_choice(const char *path,FilterChoice *out,unsigned int *pins,int *count,int limit) {
+    FILE *f=fopen(path,"rb");
+    if (!f) return 0;
+    FilterChoice c;
+    char line[256];
+    int ok=fgets(line,sizeof line,f) && filter_parse_choice(line,&c) && fgets(line,sizeof line,f);
+    if (ok) {
+        line[strcspn(line,"\r\n")]=0;
+        snprintf(c.query,sizeof c.query,"%.40s",line);
+        *out=c;
+        *count=0;
+        while (*count<limit && fscanf(f,"%u",&pins[*count])==1) ++*count;
+    }
+    fclose(f);
+    return ok;
+}
 
 static void filter_calendar_day(FilterRow *row) {
     if (!row->added) return;
@@ -134,6 +166,21 @@ static int filter_tags(int tab, const FilterRow *r, int live) {
     return live;
 }
 
+static inline void filter_describe_row(FilterRow *r,int tab,int type,const char *dates,const char *index) {
+    filter_row_dates(r,dates,tab);
+    r->info=tab>=PREMIUM_TAB && tab<=CHAPTER_TAB ? filter_run_title(r->key,r->id) : NULL;
+    snprintf(r->name,sizeof r->name,"%s",r->info ? r->info->title : r->key);
+    filter_lower(r->name);
+    r->tags=filter_tags(tab,r,type);
+    r->costumes=r->info ? r->info->costumes : NULL;
+    if (tab==PREMIUM_TAB && index && strcmp(r->key,"bunker_all")) {
+        char id[550];
+        int len=snprintf(id,sizeof id,"\"%d:%s\":[",r->id,r->key);
+        const char *hit=strstr(index,id);
+        if (hit) r->costumes=hit+len;
+    }
+}
+
 static int filter_costume(const FilterChoice *c, const char *ids) {
     if (!(c->hero || c->series || c->weapon)) return 1;
     while (ids && isdigit((unsigned char)*ids)) {
@@ -216,7 +263,7 @@ static int filter_before(const FilterChoice *c, const FilterRow *a, const Filter
     return left && (!right || (c->reverse ? left>right : left<right));
 }
 
-static int filter_indices(const FilterChoice *c, int tab, FilterRow *rows, int n, int *out) {
+static inline int filter_indices(const FilterChoice *c, int tab, FilterRow *rows, int n, int *out) {
     int count = 0;
     for (int i=0; i<n; i++) {
         if (!filter_matches(c,tab,rows+i)) continue;

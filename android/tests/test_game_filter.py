@@ -33,6 +33,14 @@ class Check {
     }
 
     public static void main(String[] args) {
+        GameFilterOptions source = new GameFilterOptions();
+        source.selected=GEMS;
+        source.extra=1<<31;
+        source.pinned=true;
+        source.character="Gayle";
+        source.query="sword";
+        check(source.sourceSettings(java.util.Collections.singleton("480")).equals(
+                "v1 128 0 0 0 0 0 2147483648 0 0 1 0 0\\nGayle\\n\\nsword\\n480"));
         GameFilterOptions o = new GameFilterOptions();
         String[] names = {"festival", "crossover", "crossover", "festival"};
         String[] text = {"festival #139 gayle", "monthly 2b", "2b #56", "festival gayle"};

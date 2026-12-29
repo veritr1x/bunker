@@ -61,6 +61,10 @@ const (
 
 type filterKey struct{ kind, id int32 }
 type filterNames map[filterKey]string
+
+// Positive kinds are possession types. Reruns share their original title ID.
+const filterQuestTitle = -1
+
 type filterRequest struct{ id, category int32 }
 type filterSnapshot struct {
 	cat               *runtime.Catalogs
@@ -91,7 +95,10 @@ func readFilterNames(dir, tools string) filterNames {
 	if root == "" {
 		return names
 	}
-	for k, file := range map[int32]string{1: "costumes", 2: "weapons", 3: "companions", 4: "parts", 5: "materials", 6: "consumables", 13: "important_items", 14: "thoughts"} {
+	for k, file := range map[int32]string{
+		1: "costumes", 2: "weapons", 3: "companions", 4: "parts", 5: "materials", 6: "consumables",
+		13: "important_items", 14: "thoughts", filterQuestTitle: "event_quests",
+	} {
 		raw, err := os.ReadFile(filepath.Join(root, file+".json"))
 		if err != nil {
 			continue
@@ -101,12 +108,18 @@ func readFilterNames(dir, tools string) filterNames {
 				ID        int32
 				Name      string
 				Character string `json:"character_name"`
+				TextKey   string `json:"matched_text_key"`
 			}
 		}
 		if json.Unmarshal(raw, &data) != nil {
 			continue
 		}
 		for _, r := range data.Records {
+			if k == filterQuestTitle {
+				if _, err := fmt.Sscanf(r.TextKey, "quest.event.chapter_title.%d", &r.ID); err != nil {
+					continue
+				}
+			}
 			if r.Name != "" {
 				names[filterKey{k, r.ID}] = strings.TrimSpace(r.Character + " " + r.Name)
 			}
@@ -217,7 +230,7 @@ func gameFilterRows(token int64, kind int, rows []filterRequest, cat *runtime.Ca
 			f.summon(i, r.id)
 		}
 	case 2:
-		f.quests(rows)
+		f.quests(rows, false)
 	case 3, 4:
 		if kind == 4 {
 			f.exchangeSources(rows, table[md.EntityMEventQuestChapter]("m_event_quest_chapter"), table[md.EntityMEventQuestLink]("m_event_quest_link"))
@@ -288,7 +301,38 @@ func (f *filterSnapshot) summon(i int, id int32) {
 	if e == nil {
 		return
 	}
+	f.drawOptions(i, id, e)
+}
+
+func (f *filterSnapshot) drawOptions(i int, id int32, e *store.GachaCatalogEntry) {
 	bs := f.u.Gacha.BannerStates[e.GachaId]
+	phases := buildProtoPricePhases(*e, &bs, f.u)
+	if i < 0 {
+		// Mirror filter_offer using the prices after free and ticket overrides.
+		tags := 0
+		if e.GachaModeType == model.GachaModeStepup {
+			tags |= 4
+		}
+		for _, p := range phases {
+			if !p.IsEnabled {
+				continue
+			}
+			switch {
+			case p.Price == 0:
+				tags |= 1
+			case p.PriceType == model.PriceTypeConsumableItem:
+				tags |= 256
+			case p.PriceType == model.PriceTypeGem:
+				tags |= 128
+			case p.PriceType == model.PriceTypePaidGem:
+				tags |= 2
+			}
+		}
+		fmt.Fprintf(&f.out, "-2\t1\t%d\t%d\t%s\n", e.GachaId, tags, e.BannerAssetName)
+		if i == sourceRow {
+			return
+		}
+	}
 	var flags uint32
 	var names []string
 	if e.MedalConsumableItemId != 0 && e.CeilingCount > 0 {
@@ -323,7 +367,6 @@ func (f *filterSnapshot) summon(i int, id int32) {
 			end = close
 		}
 	}
-	phases := buildProtoPricePhases(*e, &bs, f.u)
 	if len(phases) == 0 {
 		f.add(i, flags, end, names...)
 	}
