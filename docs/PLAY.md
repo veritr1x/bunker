@@ -13,6 +13,8 @@ Open **Pod Programs** from the launcher. Editors back up your save before making
   opens them during each medal's original dates. The Mama Point shop is separate.
   In **Custom banners**, tap the artwork to inspect a banner and use its checkbox to change availability.
   **All**, **Open** and **Closed** filter the list. Review changes before applying them.
+  With medal exchanges enabled, each selected summon opens the shops that take
+  its shards or medals. Each selected Record run opens its own exchange.
 
   In **Campaigns**, choose a section and a group. Select a row to preview its effect.
 
@@ -146,6 +148,12 @@ On a local server, open **More** to narrow down quests by progress, rewards,
 stamina or force. Check Summons for affordable draws and missing costumes,
 Premium Shop for price and stock, or Exchange for currency and rewards.
 In a calendar replay, **Ends in 7 days** uses your in-game date.
+
+On a local server, **Exchange** also follows the filters you apply in **Premium
+Summons** and **Subquests**. A shared exchange stays visible if any linked
+summon or quest still matches. Shops without a current link stay visible.
+To bring a hidden exchange back, clear the filter on its source screen with
+**Reset → OK**. After restarting, open that screen to restore its saved filter.
 
 Under **Sort → Date Added**, choose **Oldest First** or **Newest First**.
 **Original release** uses the earliest known release in your region by

@@ -52,6 +52,35 @@ func TestFilterRequest(t *testing.T) {
 	}
 }
 
+func TestFilterExchangeSources(t *testing.T) {
+	premium := func(id int32, art string, end int64) store.GachaCatalogEntry {
+		return store.GachaCatalogEntry{GachaId: id, BannerAssetName: art, GachaLabelType: model.GachaLabelPremium,
+			IsUserGachaUnlock: true, MedalConsumableItemId: 70, EndDatetime: end}
+	}
+	f := filterSnapshot{now: 100, u: &store.UserState{}, cat: &runtime.Catalogs{
+		GachaEntries: []store.GachaCatalogEntry{premium(4, "one", 100), premium(5, "one", 110), premium(6, "one", 120), premium(7, "two", 120)},
+		Shop: &md.ShopCatalog{
+			Items: map[int32]md.EntityMShopItem{
+				1: {PriceType: model.PriceTypeConsumableItem, PriceId: 70},
+				2: {PriceType: model.PriceTypeGem, PriceId: 70},
+			},
+			ExchangeShopCells: map[int32][]md.ExchangeShopCell{80: {{ShopItemId: 1}, {ShopItemId: 1}}, 81: {{ShopItemId: 2}}},
+		},
+	}}
+	rows := []filterRequest{{81, 0}, {80, 0}, {82, 0}, {83, 0}}
+	f.exchangeSources(rows, []md.EntityMEventQuestChapter{
+		{EventQuestChapterId: 510, EventQuestLinkId: 2, EndDatetime: 100},
+		{EventQuestChapterId: 10000510, EventQuestLinkId: 2, EndDatetime: 101},
+		{EventQuestChapterId: 302, EventQuestLinkId: 3, EndDatetime: 101},
+	}, []md.EntityMEventQuestLink{
+		{EventQuestLinkId: 2, DestinationDomainType: 3, DestinationDomainId: 82},
+		{EventQuestLinkId: 3, DestinationDomainType: 1, DestinationDomainId: 83},
+	})
+	if got := f.out.String(); got != "-1\t1\t1\t5\n-1\t1\t1\t7\n-1\t2\t2\t10000510\n" {
+		t.Fatalf("incorrect source links: %q", got)
+	}
+}
+
 func TestFilterPriceAndStockBands(t *testing.T) {
 	f := filterSnapshot{u: &store.UserState{
 		Gem:             store.UserGemState{FreeGem: 120, PaidGem: 30},

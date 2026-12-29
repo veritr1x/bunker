@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -8,6 +9,51 @@ import (
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 )
+
+// Before the ordinary offers, report which current Premium or Subquest rows
+// lead to each exchange. Negative slots are ignored by older detail readers.
+// A shared shop gets one link per source, regardless of its number of offers.
+func (f *filterSnapshot) exchangeSources(rows []filterRequest, chapters []md.EntityMEventQuestChapter, links []md.EntityMEventQuestLink) {
+	medals := map[int32][]int32{}
+	seen := bannerSeen{}
+	for _, e := range f.cat.GachaEntries {
+		if e.GachaLabelType != model.GachaLabelPremium || !gachaActiveAt(e, f.now) || !gachaUnlockedFor(e, f.u) ||
+			!seen.first(md.SummonRunKey(e.GachaId, e.BannerAssetName)) {
+			continue
+		}
+		if id := e.MedalConsumableItemId; id > 0 {
+			medals[id] = append(medals[id], e.GachaId)
+		}
+	}
+	shops := map[int32]int32{}
+	for _, link := range links {
+		if link.DestinationDomainType == 3 && link.EventQuestLinkId > 0 { // Exchange shortcut
+			shops[link.EventQuestLinkId] = link.DestinationDomainId
+		}
+	}
+	events := map[int32][]int32{}
+	for _, c := range chapters {
+		if id := shops[c.EventQuestLinkId]; id > 0 && c.StartDatetime <= f.now && f.now < c.EndDatetime {
+			events[id] = append(events[id], c.EventQuestChapterId)
+		}
+	}
+	for i, row := range rows {
+		for _, id := range events[row.id] {
+			fmt.Fprintf(&f.out, "-1\t%d\t2\t%d\n", i, id)
+		}
+		linked := map[int32]bool{}
+		for _, cell := range f.cat.Shop.ExchangeShopCells[row.id] {
+			item := f.cat.Shop.Items[cell.ShopItemId]
+			if item.PriceType != model.PriceTypeConsumableItem || linked[item.PriceId] {
+				continue
+			}
+			linked[item.PriceId] = true
+			for _, id := range medals[item.PriceId] {
+				fmt.Fprintf(&f.out, "-1\t%d\t1\t%d\n", i, id)
+			}
+		}
+	}
+}
 
 func filterBand(value, low, mid, high int32) uint32 {
 	switch {

@@ -155,6 +155,11 @@ class Check {
         o.extra=3;
         o.query="pearl";
         expect(o.filter(EXCHANGE,names,text,shops,null,dates,details,pins,months),1);
+        shops[1]|=EXCHANGE_HIDDEN;
+        expect(o.filter(EXCHANGE,names,text,shops,null,dates,details,pins,months));
+        o.reset();
+        expect(o.filter(EXCHANGE,names,text,shops,null,dates),0,2,3);
+        shops[1]&=~EXCHANGE_HIDDEN;
         o.reset();
         o.soon=true;
         o.sort=END_ORDER;

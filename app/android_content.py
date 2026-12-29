@@ -539,19 +539,11 @@ def arguments(choices, cfg):
     shops = join(get("SHOPS_MAIN"), get("SHOPS_EXTRA"), listed(earlier_main_shops(cfg)))
     if choices["shops"]["summons"] and summons != "none":
         if full:
-            shops = join(shops, get("SHOPS_GACHA_ALL"))
-        else:
-            # Only the chosen summons' exchanges, and the event summon's: each one's paired shop and the
-            # shops selling for its medal or shard (a rerun or a multi-step gives the same one).
-            shops = join(
-                shops,
-                listed(paired_shops(cfg, "summons", "SHOPS_GACHA", choices["summons"]["ids"])),
-                listed(summon_exchanges(cfg, choices["summons"]["ids"])),
-            )
-        if full:
             # Lunar Tear opens more summons than the configuration lists (weekly ones, multi-steps): a summon
             # gives its shard only while its exchange is open (android_patcher.medal_exchanges).
-            shops = join(shops, listed(medal_exchanges()))
+            shops = join(shops, get("SHOPS_GACHA_ALL"), listed(medal_exchanges()))
+        else:
+            shops = join(shops, listed(summon_exchanges(cfg, choices["summons"]["ids"])))
     record = choices["record"]["mode"]
     earlier = any(i >= editions.RUN_KEY for family in ("record", "variation") for i in choices[family]["ids"])
     permanent = permanent_chapters()
@@ -650,15 +642,22 @@ def record_exchanges(chapters):
     return sorted(shops.intersection(s["ShopId"] for s in _table("Shop") if s.get("ShopGroupType") == 4))
 
 
+def _shop_slots(cfg, family, prefix, chosen):
+    """Yield each chosen item and its configured exchange in preset order."""
+    wanted = set(chosen)
+    groups = {}
+    for item, n, place in members(cfg, family):
+        if item not in wanted:
+            continue
+        if n not in groups:
+            groups[n] = ids(cfg, f"{prefix}_{n}")
+        if place < len(groups[n]):
+            yield item, groups[n][place]
+
+
 def paired_shops(cfg, family, prefix, chosen):
     """The shops listed in the same place as the chosen items (SHOPS_GACHA_n with GACHA_PREM_n, SHOPS_EVENT_n with EVENTS_REC_n)."""
-    wanted = set(chosen)
-    found = []
-    for item, n, place in members(cfg, family):
-        shops = ids(cfg, f"{prefix}_{n}")
-        if item in wanted and place < len(shops):
-            found.append(shops[place])
-    return found
+    return [shop for _, shop in _shop_slots(cfg, family, prefix, chosen)]
 
 
 # ---- What the page shows ------------------------------------------------------------------------
@@ -816,7 +815,7 @@ def catalogue(cfg, *, browse=False):
     fixed_titles, art_titles = titles.get("fixed", {}), titles.get("art", {})
     banners = {r["MomBannerId"]: r for r in _table("MomBanner")}
     banner_names, item_names = _names("gacha_banners"), _names("consumables")
-    medals = summon_medals()
+    medals = summon_medals(banners)
     game_titles = _game_titles()
 
     def summon_name(gacha, asset, banner_name, medal_item):
@@ -1007,52 +1006,66 @@ def _shop_possessions(shop_ids):
     return found
 
 
-def summon_medals():
+def summon_medals(banners):
     """Use the same shared shards as the Archive, including summons without a direct shop link."""
+    import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content
+
     medals = {r.get("ShopTransitionGachaId"): r.get("ConsumableItemId") for r in _table("GachaMedal")}
     for gacha, owner in SHARED_MEDALS.items():
         if owner in medals:
             medals.setdefault(gacha, medals[owner])
     for gacha, item in MEDAL_ITEMS.items():
         medals.setdefault(gacha, item)
+    # Some shared medals only appear in the server's draw catalogue. Match
+    # the artwork too so a cached row from another edition cannot replace one.
+    draws = bunker_content.draw_catalogue()
+    for banner in banners.values():
+        gacha = banner.get("DestinationDomainId")
+        draw = draws.get(str(gacha))
+        if draw and draw["asset"] == banner.get("BannerAssetName") and draw["medal"]:
+            medals.setdefault(gacha, draw["medal"])
     return medals
 
 
-def summon_shops(item):
-    """The medal exchanges a summon's shard buys in (its home banner's summon, m_gacha_medal)."""
-    banner = next((r for r in _table("MomBanner") if r.get("MomBannerId") == item), {})
-    medal = summon_medals().get(banner.get("DestinationDomainId"))
-    return medal_shops(medal)
-
-
-def summon_exchanges(cfg, chosen):
-    """The exchanges selling for the medals and shards of the chosen summons.
-
-    Covers home banners and the server's others, plus the event summon, which is always open.
-    """
-    homes = {*(i for i in chosen if i < SUMMON_KEY), *ids(cfg, "GACHA_EVENT")}
-    gachas = {r.get("DestinationDomainId") for r in _table("MomBanner") if r.get("MomBannerId") in homes}
-    medals = {m for g, m in summon_medals().items() if g in gachas}
+def summon_exchanges(cfg, chosen, *, include_event=True):
+    """Open each chosen summon's actual medal shops, falling back to its preset slot when unknown."""
+    homes = {i for i in chosen if i < SUMMON_KEY}
+    if include_event:
+        homes.update(ids(cfg, "GACHA_EVENT"))
+    banners = {r["MomBannerId"]: r for r in _table("MomBanner") if r.get("MomBannerId") in homes}
+    medals = summon_medals(banners)
+    by_home = {i: medals.get(r.get("DestinationDomainId")) for i, r in banners.items()}
+    selected = set(by_home.values())
     wanted = {i for i in chosen if i >= SUMMON_KEY}
     if wanted:
-        medals |= {e["medal"] for e in extra_summons(cfg) or [] if e["key"] in wanted}
-    medals -= {None, 0}
+        selected.update(e["medal"] for e in extra_summons(cfg) or [] if e["key"] in wanted)
+    selected -= {None, 0}
+    shops = _medal_shops(selected)
+    # Keep preset order for valid slots. A slot belonging to a different
+    # currency (e.g. home 622) must not open a second, unrelated exchange.
+    ordered = {}
+    for home, slot in _shop_slots(cfg, "summons", "SHOPS_GACHA", homes):
+        matches = shops.get(by_home.get(home))
+        if not matches or slot in matches:
+            ordered[slot] = None
+    return [*ordered, *sorted(set().union(*shops.values()).difference(ordered))]
+
+
+def _medal_shops(medals):
+    """Index the selected currencies in a single pass, including shared exchanges."""
     if not medals:
-        return []
-    items = {r["ShopItemId"] for r in _table("ShopItem") if r.get("PriceType") == 1 and r.get("PriceId") in medals}
-    cells = {r["ShopItemCellId"] for r in _table("ShopItemCell") if r.get("ShopItemId") in items}
-    groups = {r["ShopItemCellGroupId"] for r in _table("ShopItemCellGroup") if r.get("ShopItemCellId") in cells}
-    return sorted(r["ShopId"] for r in _table("Shop") if r.get("ShopItemCellGroupId") in groups and isinstance(r.get("ShopId"), int))
-
-
-def medal_shops(medal):
-    """The exchanges selling for a medal (its consumable item)."""
-    if not medal:
-        return []
-    items = {r["ShopItemId"] for r in _table("ShopItem") if r.get("PriceType") == 1 and r.get("PriceId") == medal}
-    cells = {r["ShopItemCellId"] for r in _table("ShopItemCell") if r.get("ShopItemId") in items}
-    groups = {r["ShopItemCellGroupId"] for r in _table("ShopItemCellGroup") if r.get("ShopItemCellId") in cells}
-    return sorted(r["ShopId"] for r in _table("Shop") if r.get("ShopItemCellGroupId") in groups)
+        return {}
+    items = {r["ShopItemId"]: r["PriceId"] for r in _table("ShopItem") if r.get("PriceType") == 1 and r.get("PriceId") in medals}
+    cells = {r["ShopItemCellId"]: items[r["ShopItemId"]] for r in _table("ShopItemCell") if r.get("ShopItemId") in items}
+    groups = {}
+    for row in _table("ShopItemCellGroup"):
+        if row.get("ShopItemCellId") in cells:
+            groups.setdefault(row["ShopItemCellGroupId"], set()).add(cells[row["ShopItemCellId"]])
+    shops = {}
+    for row in _table("Shop"):
+        for medal in groups.get(row.get("ShopItemCellGroupId"), ()):
+            shops.setdefault(medal, set()).add(row["ShopId"])
+    return shops
 
 
 def _level(difficulty):
@@ -1110,11 +1123,7 @@ def details(cfg, family, item):
     if family == "summons":
         import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content
 
-        if item >= SUMMON_KEY:
-            medal = next((e["medal"] for e in extra_summons(cfg) or [] if e["key"] == item), 0)
-            shops = medal_shops(medal)
-        else:
-            shops = summon_shops(item) + paired_shops(cfg, "summons", "SHOPS_GACHA", [item])
+        shops = summon_exchanges(cfg, [item], include_event=False)
         out["cards"] = _cards(p for p in _shop_possessions(dict.fromkeys(shops)) if p[0] in (COSTUME, WEAPON))
         out.update(bunker_content.summon_info(entry, rows))
         return out

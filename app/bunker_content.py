@@ -153,7 +153,7 @@ def browse_info(catalogue, runs, paid, chapters):
 def search_index(cfg, *, facets=False):
     """Join all shard and paired shops once, rather than loading a popup per banner."""
     banner = {r["MomBannerId"]: r for r in c._table("MomBanner")}  # noqa: SLF001 - shared read-only android_content helpers
-    medals = c.summon_medals()
+    medals = c.summon_medals(banner)
     prices = defaultdict(set)
     for r in c._table("ShopItem"):  # noqa: SLF001 - shared read-only android_content helpers
         if r.get("PriceType") == 1:
@@ -186,7 +186,7 @@ def search_index(cfg, *, facets=False):
         gacha = home.get("DestinationDomainId")
         sources[item] = (gacha, home.get("BannerAssetName"))
         keys[item] = shops(medals.get(gacha))
-        if place < len(pairs[n]):
+        if not keys[item] and place < len(pairs[n]):
             keys[item].add(pairs[n][place])
     for r in c.extra_summons(cfg) or ():
         sources[r["key"]] = (r["id"], r["asset"])

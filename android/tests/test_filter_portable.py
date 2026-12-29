@@ -14,6 +14,74 @@ HAVE_CC = bool(shutil.which("cc"))
 
 @pytest.mark.skipif(not HAVE_CC, reason="requires a C compiler")
 class TestPortableFilter:
+    def test_exchange_follows_applied_rows(self, tmp_path):
+        (tmp_path / "test.c").write_text(
+            r"""
+#include <assert.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+#include <sys/stat.h>
+enum { FILTER_MAX=32, FILTER_SUMMONS=1, FILTER_QUESTS=2, FILTER_EXCHANGE=4 };
+static uint8_t filter_hidden_exchange[FILTER_MAX];
+static struct { int generation; } search_ui={3};
+static const char select_label_path[]="./labels";
+typedef struct { int id,label; } Row;
+static void *array_item(void *items,int i) { return (Row *)items+i; }
+static int filter_number(void *item,const char *field) {
+    return strstr(field,"Label") ? ((Row *)item)->label : ((Row *)item)->id;
+}
+static int filter_summon_id(void *item) { return ((Row *)item)->id; }
+static void filter_row_data(int kind,void *item,int *id,int *type) {
+    *id=((Row *)item)->id; *type=kind;
+}
+#include "filter_request.h"
+
+static void exchange(int count) {
+    Row shops[6]={{8156},{8158},{6008},{6064},{7001},{8010}};
+    filter_io_reset(FILTER_EXCHANGE,1);
+    filter_query(FILTER_EXCHANGE,shops,count,-3,2);
+    FILE *f=fopen("filter-rows.tsv","wb");
+    assert(f);
+    fputs("2003\t1\t100\n"
+          "-1\t0\t1\t480\n-1\t0\t1\t481\n"  // shared medal
+          "-1\t1\t1\t559001\n"
+          "-1\t2\t2\t510\n-1\t3\t2\t10000510\n" // different Record runs
+          "-1\t5\t1\t99\n-1\t5\t1\t480\n"      // unseen source wins
+          "0\t3\t0\toffer\n",f);
+    fclose(f);
+    assert(filter_reply(3,FILTER_EXCHANGE,count)==-3);
+}
+
+int main(void) {
+    fclose(fopen("filter-ready","wb"));
+    Row summons[]={{480,1},{481,1},{559001,1},{481,1}}, quests[]={{510,0},{10000510,0}};
+    filter_remember_sources(FILTER_SUMMONS,summons,4,(uint8_t[]){0,0,0,1});
+    filter_remember_sources(FILTER_QUESTS,quests,2,(uint8_t[]){1,0});
+    filter_remember_sources(FILTER_SUMMONS,(Row[]){{480,2}},1,(uint8_t[]){1});
+    exchange(6);
+    assert(!memcmp(filter_hidden_exchange,(uint8_t[]){0,1,0,1,0,0},6));
+    filter_remember_sources(FILTER_SUMMONS,summons,4,(uint8_t[]){0,0,1,0});
+    exchange(6);
+    assert(!memcmp(filter_hidden_exchange,(uint8_t[]){1,0,0,1,0,0},6));
+    exchange(1);
+    assert(!filter_hidden_exchange[0]); // never hide every tab
+    filter_remember_sources(FILTER_QUESTS,quests,2,(uint8_t[]){1,1});
+    filter_query(FILTER_SUMMONS,summons,4,-3,4); // new list, no restored matches
+    exchange(6);
+    assert(!memcmp(filter_hidden_exchange,(uint8_t[6]){0},6));
+    return 0;
+}
+""",
+            encoding="utf-8",
+        )
+        subprocess.run(  # noqa: S603
+            ["cc", "-std=c11", "-Wall", "-Werror", "-I", ROOT / "native/ui", "test.c", "-o", "test"],  # noqa: S607
+            cwd=tmp_path,
+            check=True,
+        )
+        subprocess.run([str(tmp_path / "test")], cwd=tmp_path, check=True)  # noqa: S603
+
     def test_shared_catalog_and_matching(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -37,7 +105,7 @@ static struct {
 } panel;
 static char *filter_read_index(const char *path) {
     assert(!strcmp(path,"./filter-rows.tsv"));
-    const char raw[]="123\t1\t200\n0\t2147483648\t400\tbook\n0\t2\t0\trare medal\n";
+    const char raw[]="123\t1\t200\n-1\t1\t1\t480\n0\t2147483648\t400\tbook\n0\t2\t0\trare medal\n";
     return memcpy(malloc(sizeof raw),raw,sizeof raw);
 }
 #include "filter_saved.h"
@@ -195,6 +263,10 @@ int main(void) {
     runs[1].details=&both;
     c=(FilterChoice){.extra=3,.query="Pearl"};
     assert(filter_indices(&c,EXCHANGE_TAB,runs,4,out)==1 && out[0]==1);
+    runs[1].tags|=EXCHANGE_HIDDEN;
+    assert(filter_indices(&c,EXCHANGE_TAB,runs,4,out)==0);
+    assert(filter_indices(&(FilterChoice){0},EXCHANGE_TAB,runs,4,out)==3 && out[1]==2);
+    runs[1].tags&=~EXCHANGE_HIDDEN;
     c=(FilterChoice){.sort=ORDER_END,.soon=1};
     assert(filter_indices(&c,SHOP_TAB,runs,4,out)==2 && out[0]==1 && out[1]==0);
     runs[3].favorite=1;

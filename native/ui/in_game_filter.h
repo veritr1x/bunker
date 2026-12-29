@@ -9,6 +9,8 @@ extern JNIEnv *bunker_filter_env(jclass *filter);
 // Page kinds cross the JNI boundary. The three vertical lists all use
 // DarkTab's original indices, even after the visible order changes.
 enum { FILTER_SUMMONS=1, FILTER_QUESTS, FILTER_SHOP, FILTER_EXCHANGE };
+#define FILTER_MAX 2048
+static uint8_t filter_hidden_exchange[FILTER_MAX];
 
 static struct {
     void *(*object_class)(void *);
@@ -250,10 +252,14 @@ static int filter_shop_tags(int kind, int type, int refresh) {
     return tags;
 }
 
+static int filter_summon_id(void *row) {
+    int id = filter_number(row, "<GachaId>k__BackingField");
+    return id > 1000000000 ? (id - 1000000000) / 10 : id;
+}
+
 static void *filter_row_data(int kind, void *row, int *id, int *type) {
     if (kind == FILTER_SUMMONS) {
-        *id = filter_number(row, "<GachaId>k__BackingField");
-        if (*id > 1000000000) *id = (*id - 1000000000) / 10;
+        *id = filter_summon_id(row);
         *type = filter_offer(row);
         void *name = filter_ref(row, "<BannerAssetName>k__BackingField");
         return name ? name : filter_ref(row, "<GachaAssetName>k__BackingField");
@@ -288,6 +294,7 @@ static void filter_rows(JNIEnv *env, jclass cls, int kind, void *rows, int count
     if (categories) {
         for (int i = 0; i < count; i++) {
             void *name = filter_row_data(kind, array_item(rows,i), &numbers[i], &types[i]);
+            if (kind == FILTER_EXCHANGE && filter_hidden_exchange[i]) types[i] |= 4096; // EXCHANGE_HIDDEN
             if (!name || strcmp(search_ui.class_name(search_ui.object_class(name)), "String")) continue;
             int length = il2cpp.string_length(name);
             if (length < 1 || length > 512) continue;
@@ -310,7 +317,6 @@ static void filter_rows(JNIEnv *env, jclass cls, int kind, void *rows, int count
 
 // Unity owns both lists. Keep the full set of offers alive while the
 // presenter points at a filtered copy. Never edit the catalog or prices.
-#define FILTER_MAX 2048
 #define GACHA_LIST "_selectedGachaTypeGachas"
 
 static uintptr_t filter_identity(void *page, void *rows, int count) {
@@ -475,7 +481,10 @@ static void filter_apply(
     if (len < 0 || len > count) return;
     int reset = !len;
     if (reset) {
-        if (!search_ui.applied) return;
+        if (!search_ui.applied) {
+            filter_remember_sources(kind,items,0,NULL);
+            return;
+        }
         len = count;
         for (int i=0; i<count; i++) indices[i] = i;
     }
@@ -491,6 +500,7 @@ static void filter_apply(
         say("Filter: could not refresh this screen");
         return;
     }
+    filter_remember_sources(kind,items,len<count ? count : 0,used);
     if (reset) filter_release();
     else search_ui.applied = 1;
     if (kind == FILTER_SUMMONS) {
@@ -645,7 +655,7 @@ static void filter_tick(void *header) {
     }
     if (request == -1 || request == -3) filter_query(kind,items,count,request,ms);
     if (filter_io.request) {
-        request=filter_reply(ms);
+        request=filter_reply(ms,kind,count);
         if (!request) return;
         // The unfiltered DataGacha list is also the source of the banner names.
 #ifdef __ANDROID__

@@ -20,6 +20,7 @@ final class GameFilterOptions {
     // GachaLabelType occupies 1..3. The remaining tabs have separate presenters.
     static final int SUBQUEST=0, PREMIUM=1, EVENT_SUMMON=2, CHAPTER=3, SHOP=4, EXCHANGE=5;
     static final int SHOP_TYPE=255, REFRESH=3840; // filter_shop_tags in in_game_filter.h
+    static final int EXCHANGE_HIDDEN=4096; // All linked summons or subquests were filtered out.
     static final int GAME_ORDER=0, NAME_ORDER=1, DATE_ORDER=2, END_ORDER=3;
     static final class Detail {
         final int flags;
@@ -206,6 +207,7 @@ final class GameFilterOptions {
         long[] times=sort==END_ORDER ? new long[names.length] : dates;
         int n = 0;
         for (int i=0; i<names.length; i++) {
+            if (tab==EXCHANGE && (tags[i]&EXCHANGE_HIDDEN)!=0) continue;
             if (!matchesRow(tab,tags[i])) continue;
             if (pinned && (favorites==null || !favorites[i])) continue;
             if (year!=0 && (months==null || months[i]/100!=year)) continue;

@@ -390,7 +390,6 @@ def arguments(preset, cfg):
         family, index = preset.split("_")
         if family == "Gacha":
             banners = join("GACHA_PREM_" + index, "GACHA_EVENT")
-            shops += ", " + get("SHOPS_GACHA_" + index)
         else:
             events += ", " + get("EVENTS_" + family.upper() + "_" + index)
     if preset == "Gacha" or preset.startswith("Gacha_"):

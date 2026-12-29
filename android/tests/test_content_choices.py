@@ -357,6 +357,27 @@ class TestChoices(TestTables):
         choices = content.everything()
         assert 8170 in self.build(choices)["--exchange-shops"]  # All still opens every one
 
+    def test_medal_shops_override_stale_preset_slots_per_home(self):
+        first, second, third = content.members(CONFIG, "summons")[:3]
+        homes = [
+            {"MomBannerId": home, "DestinationDomainId": gacha, "DestinationDomainType": 1, "BannerAssetName": f"limited_{gacha}"}
+            for (home, _, _), gacha in zip((first, second, third), (617, 618, 619), strict=True)
+        ]
+        (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(homes))
+        # A second banner shares the first's shard. The third has only an old
+        # preset slot and a stale draw snapshot from a different region.
+        (self.save / "summon-details.json").write_text(
+            json.dumps({"618": {"asset": "limited_618", "medal": 8170}, "619": {"asset": "different", "medal": 8170}})
+        )
+        slots = content.ids(CONFIG, "SHOPS_GACHA_1")
+        choices = content.story_only()
+        for chosen in ([first[0]], [second[0]], [first[0], second[0]], [first[0], third[0]]):
+            choices["summons"] = {"mode": "choose", "ids": chosen}
+            opened = self.build(choices)["--exchange-shops"]
+            assert 8170 in opened and not set(slots[:2]) & opened
+            assert (slots[2] in opened) == (third[0] in chosen)
+        assert slots[0] not in lists(ap.arguments("Gacha_1", CONFIG))["--exchange-shops"]
+
     def test_the_shop_boxes_close_the_exchanges(self):
         choices = content.everything()
         choices["shops"] = {"summons": False, "record": False}

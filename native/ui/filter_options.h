@@ -14,6 +14,7 @@ typedef struct { const char *key, *title, *extra, *costumes; } FilterTitle;
 #define FILTER_SIZE(a) ((int)(sizeof(a) / sizeof((a)[0])))
 enum { QUEST_TAB, PREMIUM_TAB, EVENT_TAB, CHAPTER_TAB, SHOP_TAB, EXCHANGE_TAB };
 enum { ORDER_GAME, ORDER_NAME, ORDER_DATE, ORDER_END };
+enum { EXCHANGE_HIDDEN=4096 }; // Above type and refresh bits. See GameFilterOptions.
 
 // One record per offer or quest. Groups OR within a range/reward choice,
 // and intersect on the same record across different groups.
@@ -161,6 +162,7 @@ static int filter_detail_matches(uint32_t want, uint32_t have) {
 }
 
 static int filter_matches(const FilterChoice *c, int tab, FilterRow *row) {
+    if (tab==EXCHANGE_TAB && (row->tags & EXCHANGE_HIDDEN)) return 0;
     // Sorting, month/year selection and Results must use the same UTC date.
     int64_t date=c->this_run ? row->run_start : row->first_start;
     if (date && row->added!=date) {

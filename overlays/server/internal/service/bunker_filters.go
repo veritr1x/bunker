@@ -219,6 +219,9 @@ func gameFilterRows(token int64, kind int, rows []filterRequest, cat *runtime.Ca
 	case 2:
 		f.quests(rows)
 	case 3, 4:
+		if kind == 4 {
+			f.exchangeSources(rows, table[md.EntityMEventQuestChapter]("m_event_quest_chapter"), table[md.EntityMEventQuestLink]("m_event_quest_link"))
+		}
 		f.shops(rows)
 	}
 	return f.out.Bytes()

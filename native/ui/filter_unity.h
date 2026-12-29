@@ -547,6 +547,7 @@ static int unity_filter_rows(int kind, void *items, int count, int restore) {
         snprintf(r->name,sizeof r->name,"%s",r->info ? r->info->title : r->key);
         filter_lower(r->name);
         r->tags=filter_tags(panel.tab,r,type);
+        if (kind==FILTER_EXCHANGE && filter_hidden_exchange[i]) r->tags|=EXCHANGE_HIDDEN;
         r->costumes=r->info ? r->info->costumes : NULL;
         if (panel.tab==PREMIUM_TAB && panel.index && strcmp(r->key,"bunker_all")) {
             char id[550];
@@ -581,6 +582,12 @@ static int unity_filter_rows(int kind, void *items, int count, int restore) {
     if (restore) {
         int indices[FILTER_MAX];
         int len=filter_indices(c,panel.tab,panel.rows,count,indices);
+        // A saved Exchange search may only match tabs hidden by the sources.
+        // Restore the remaining tabs without overwriting the saved search.
+        if (!len && panel.tab==EXCHANGE_TAB && (panel.available&EXCHANGE_HIDDEN)) {
+            *c=(FilterChoice){0};
+            len=filter_indices(c,panel.tab,panel.rows,count,indices);
+        }
         // A different calendar week may have no matches. Leave the full list usable.
         if (!len) return 0;
         panel.applied=*c;

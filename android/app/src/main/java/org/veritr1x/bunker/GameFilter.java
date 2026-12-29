@@ -261,9 +261,9 @@ final class GameFilter {
         return f != null && f.generation == token ? f.indices : null;
     }
 
-    private void submit(GameFilterOptions changes, int[] visible, boolean favorites) {
+    private void submit(GameFilterOptions changes, int[] visible, boolean reorderedOrFiltered) {
         applied = changes;
-        indices = changes.active() || favorites ? visible : new int[0];
+        indices = changes.active() || reorderedOrFiltered ? visible : new int[0];
         open.setSelected(indices.length>0);
         request(-2);
     }
@@ -459,9 +459,15 @@ final class GameFilter {
             draft.sort=prefs.getInt("sort",GAME_ORDER);
             draft.descending=prefs.getBoolean("descending",false);
             if (!calendar && draft.sort==END_ORDER) {draft.sort=GAME_ORDER; draft.descending=false;}
-            if (!draft.active() && pins.isEmpty()) return;
+            boolean inherited=tabType==EXCHANGE && (available&EXCHANGE_HIDDEN)!=0;
+            if (!draft.active() && pins.isEmpty() && !inherited) return;
             int[] visible=matching();
-            if (visible.length>0) submit(draft,visible,!pins.isEmpty());
+            if (visible.length==0 && inherited) {
+                // The saved search only matched exchanges hidden by their sources.
+                draft.reset();
+                visible=matching();
+            }
+            if (visible.length>0) submit(draft,visible,!pins.isEmpty() || inherited);
         }
 
         void accept() {
@@ -472,7 +478,7 @@ final class GameFilter {
                     .putBoolean("thisRun",draft.thisRun)
                     .putInt("sort",draft.sort).putBoolean("descending",draft.descending)
                     .putBoolean("pinned",draft.pinned).putBoolean("soon",draft.soon).apply();
-            submit(draft,matches,!pins.isEmpty());
+            submit(draft,matches,!pins.isEmpty() || matches.length<names.length);
         }
 
         static final int ROW=36;
