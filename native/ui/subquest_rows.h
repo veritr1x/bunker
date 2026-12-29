@@ -6,6 +6,23 @@ static int quest_selected(void *list, void *page) {
     return index ? *index : filter_number(page, "_currentTabIndex");
 }
 
+// PlayIn walks siblings over several frames. A row moved ahead of that
+// walk stays transparent and ignores selection changes until it enters.
+static void quest_enter_rows(void **objects, const int *indices, int len) {
+    void *tab = find_class("Dark.View.UserInterface.Outgame","VerticalTabButton");
+    Method *enter = tab ? find_method(tab,"PlayInAnimationAsync",1,NULL) : NULL;
+    if (!enter) return;
+    void *type = type_of(tab);
+    for (int i=0; i<len; ++i) {
+        void *row = filter_invoke(m_get_component,objects[indices[i]],(void *[]){type});
+        uint8_t *entered = row ? filter_field(row,"_isIn") : NULL;
+        if (entered && !*entered) {
+            void *token = NULL;  // default CancellationToken
+            filter_invoke(enter,row,(void *[]){&token});
+        }
+    }
+}
+
 static void quest_check_title(void *list, int index, int64_t now) {
     if (index != search_ui.quest_index) {
         search_ui.quest_index = index;
@@ -16,16 +33,34 @@ static void quest_check_title(void *list, int index, int64_t now) {
     int n;
     void *buttons = filter_array(filter_ref(list, "_tabButtons"), &n);
     if (!buttons || index < 0 || index >= n) return;
-    void *button = array_item(buttons, index);
-    void *on = filter_ref(button, "_activeCanvasGroup");
-    void *off = filter_ref(button, "_inactiveCanvasGroup");
-    if (!on || !off) return;
-    Method *alpha = find_method(search_ui.object_class(on), "get_alpha", 0, NULL);
-    void *a = filter_invoke(alpha, on, NULL), *b = filter_invoke(alpha, off, NULL);
-    if (a && b && FIELD(a,16,float) <= .01f && FIELD(b,16,float) <= .01f) {
-        float full = 1;
-        filter_invoke(find_method(search_ui.object_class(on), "set_alpha", 1, NULL), on, (void *[]){&full});
+    // Hiding a row can interrupt its entrance or either title fade. Once
+    // the layout settles, check every result once, including after Reset.
+    // Ordinary selection changes only need the selected row.
+    void *group = find_class("UnityEngine","CanvasGroup");
+    if (!group) return;
+    Method *alpha = find_method(group, "get_alpha", 0, NULL);
+    Method *set = find_method(group, "set_alpha", 1, NULL);
+    float full = 1;
+    int count = search_ui.repair_rows ? search_ui.quest_matches : 1;
+    for (int i=0; i<count; ++i) {
+        int slot = search_ui.repair_rows ? search_ui.order[i] : index;
+        if (slot < 0 || slot >= n) continue;
+        void *button = array_item(buttons,slot);
+        void *on = filter_ref(button, "_activeCanvasGroup");
+        void *off = filter_ref(button, "_inactiveCanvasGroup");
+        if (!on || !off) continue;
+        void *a = filter_invoke(alpha, on, NULL), *b = filter_invoke(alpha, off, NULL);
+        if (!a || !b || FIELD(slot==index ? a : b,16,float) > .01f) continue;
+        // A tap during the entrance can leave the opposite title visible.
+        // Ask the row to finish the transition using its own animator.
+        void *tab = find_class("Dark.View.UserInterface.Outgame","VerticalTabButton");
+        void *go = filter_invoke(m_component_go,button,NULL);
+        void *row = go && tab ? filter_invoke(m_get_component,go,(void *[]){type_of(tab)}) : NULL;
+        if (row && filter_run(find_method(tab,slot==index ? "OnActive" : "OnInactive",0,NULL),row,NULL)) continue;
+        if (FIELD(a,16,float) <= .01f && FIELD(b,16,float) <= .01f)
+            filter_invoke(set,slot==index ? on : off,(void *[]){&full});
     }
+    search_ui.repair_rows = 0;
 }
 
 // Unity resets a badge's Animator when its row is hidden, and the game leaves it
@@ -199,6 +234,7 @@ static void quest_rows_watch(void *list, int count, int64_t now) {
     void *boxed = filter_invoke(m_child_count, content, NULL);
     if (!boxed || FIELD(boxed,16,int) != count) return;
     for (int i = 0; i < count; ++i) {
+        if (search_ui.applied && i >= search_ui.quest_matches) break;
         int slot = search_ui.applied ? search_ui.order[i] : i, first = 0;
         void *row = filter_invoke(m_child, content, (void *[]){&i});
         void *one = row ? filter_invoke(m_child_count, row, NULL) : NULL;

@@ -112,7 +112,7 @@ final class GameFilter {
                 } else info.setClassName("android.widget.Button");
             }
         },text,shape == BUTTON ? PAPER : SAND,size);
-        FilterTouch.attach(v,scale(),shape==BUTTON || shape==CLOSE);
+        FilterTouch.attach(v,scale());
         v.setGravity(Gravity.CENTER);
         v.setPadding(unit(7),0,unit(7),0);
         v.setBackground(new FilterFrame(scale(),shape));
@@ -183,20 +183,28 @@ final class GameFilter {
         if (kind != 0) open.setVisibility(covered ? View.GONE : View.VISIBLE);
     }
 
-    // Vertical lists stay beside their title. Summons sits between Collection and Rates,
+    // Keep Exchange clear of all three medal counters, just left of To Event
+    // in the footer. Summons sits between Collection and Rates,
     // where the game shows its Skills button on some summons: there the Filter
     // stands under Collection (1) or under Rates (3), whichever Mama's words do not
     // hang from, or in Collection's place where Collection is hidden (2).
     private void place() {
         if (kind == 0 || open.getParent() == null) return;
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams)open.getLayoutParams();
-        boolean header = kind != SUMMON_PAGE;
-        params.gravity = Gravity.TOP | (header ? Gravity.LEFT : Gravity.RIGHT);
-        params.leftMargin = header ? unit(kind==QUEST_PAGE ? 224 : 296) : 0;
-        params.width = unit(header ? 56 : 84);
-        params.height = unit(header ? 29 : 28);
-        params.rightMargin = header ? 0 : unit(skills == 0 ? 111 : skills == 3 ? 26 : 229);
-        params.topMargin = unit(header ? 16 : skills == 1 || skills == 3 ? 116 : 74);
+        boolean summons = kind == SUMMON_PAGE;
+        params.width = unit(summons ? 84 : 56);
+        params.height = unit(summons ? 28 : 29);
+        if (kind == EXCHANGE_PAGE) {
+            params.gravity = Gravity.BOTTOM | Gravity.RIGHT;
+            params.setMargins(0,0,unit(134),unit(72.5f));
+        } else if (summons) {
+            params.gravity = Gravity.TOP | Gravity.RIGHT;
+            params.setMargins(0,unit(skills == 1 || skills == 3 ? 116 : 74),
+                    unit(skills == 0 ? 111 : skills == 3 ? 26 : 229),0);
+        } else {
+            params.gravity = Gravity.TOP | Gravity.LEFT;
+            params.setMargins(unit(kind==QUEST_PAGE ? 224 : 296),unit(16),0,0);
+        }
         open.setLayoutParams(params);
     }
 
@@ -538,6 +546,7 @@ final class GameFilter {
                 visible=matching();
             }
             if (visible.length>0) submit(draft,visible,!pins.isEmpty() || inherited);
+            else if (kind>=SHOP_PAGE) submit(new GameFilterOptions(),visible,false);
         }
 
         void accept() {
@@ -850,7 +859,7 @@ final class GameFilter {
             current.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
             row.addView(current,new LinearLayout.LayoutParams(0,-1,1));
             row.setOnClickListener(v -> rebuild(target));
-            FilterTouch.attach(row,scale(),false);
+            FilterTouch.attach(row,scale());
         }
 
         void choose(boolean hero) {

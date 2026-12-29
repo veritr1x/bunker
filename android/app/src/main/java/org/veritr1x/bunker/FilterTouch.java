@@ -17,17 +17,17 @@ final class FilterTouch extends Drawable {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float time;
 
-    static void attach(View button, float scale, boolean shrink) {
+    static void attach(View button, float scale) {
         button.setSoundEffectsEnabled(false);
         button.setOnTouchListener((v,e) -> {
             if (!v.isEnabled() || !ValueAnimator.areAnimatorsEnabled()) return false;
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    if (shrink) v.animate().scaleX(.9f).scaleY(.9f).setDuration(85).start();
+                    v.animate().scaleX(.9f).scaleY(.9f).setDuration(85).start();
                     break;
                 case MotionEvent.ACTION_CANCEL:
                 case MotionEvent.ACTION_UP:
-                    if (shrink) v.animate().scaleX(1).scaleY(1).setDuration(95).start();
+                    v.animate().scaleX(1).scaleY(1).setDuration(95).start();
                     if (e.getActionMasked() == MotionEvent.ACTION_UP && e.getX() >= 0 &&
                             e.getX() < v.getWidth() && e.getY() >= 0 && e.getY() < v.getHeight())
                         new FilterTouch(v.getRootView(),e.getRawX(),e.getRawY(),scale);

@@ -24,9 +24,9 @@ static struct {
     void *(*target)(uint32_t);
     void (*release)(uint32_t);
     uint32_t full, page;
-    int applied, order[2048];
+    int applied, shop_refresh, order[2048];
     int64_t finish_quest, check_title;
-    int quest_index, quest_matches;
+    int quest_index, quest_matches, repair_rows;
     Method *refresh, *rebuild, *normalized_position, *recycle_scroll;
 #ifdef __ANDROID__
     jmethodID poll, results, selection, favorite;
@@ -422,23 +422,30 @@ static int filter_vertical(void *page, void *list, int *indices, int len, int co
     void *child_count = filter_invoke(m_child_count,content,NULL);
     int n = child_count ? FIELD(child_count,16,int) : -1;
     if (n != count) return 0;
+    // The shop can replace its DataShop objects after a purchase while
+    // retaining the already filtered hierarchy. DarkTab's callback array
+    // still identifies each original row, regardless of its sibling index.
+    int total;
+    void *buttons=filter_array(filter_ref(list,"_tabButtons"), &total);
+    if (!buttons || total!=n) return 0;
     void *children[FILTER_MAX], *objects[FILTER_MAX];
     uint8_t visible[FILTER_MAX] = {0};
     for (int i=0; i<n; i++) {
-        int slot = search_ui.applied ? search_ui.order[i] : i;
-        if (slot < 0 || slot >= n) return 0;
-        children[slot] = filter_invoke(m_child,content,(void *[]){&i});
-        objects[slot] = children[slot] ? filter_invoke(m_component_go,children[slot],NULL) : NULL;
-        if (!objects[slot]) return 0;
+        void *button = array_item(buttons,i);
+        children[i] = button ? filter_invoke(m_component_tr,button,NULL) : NULL;
+        if (!children[i] || filter_invoke(m_parent,children[i],NULL)!=content) return 0;
+        objects[i] = filter_invoke(m_component_go,button,NULL);
+        if (!objects[i]) return 0;
     }
     int sorted = 0, current = quest_selected(list, page);
     for (int i=0; i<len; i++) {
         visible[indices[i]]=1;
         if (i && indices[i] < indices[i-1]) sorted = 1;
     }
-    // Show the first result after sorting. Filtering in game order and
-    // resetting keep the current tab if possible.
-    int target = !sorted && current >= 0 && current < n && visible[current] ? current : indices[0];
+    // An explicit sort starts at the first result. Refreshing inventory
+    // keeps the selected shop whenever it still matches.
+    int keep = (!sorted || search_ui.shop_refresh) && current >= 0 && current < n && visible[current];
+    int target = keep ? current : indices[0];
 #ifdef BUNKER_MOBILE_QUEST_ROWS
     quest_row_restore(target, 1);
 #endif
@@ -454,29 +461,23 @@ static int filter_vertical(void *page, void *list, int *indices, int len, int co
         }
     }
     for (int i=0; i<n; i++) {
-        int orig = search_ui.applied ? search_ui.order[i] : i;
-        int was_visible = !search_ui.applied || i < search_ui.quest_matches;
-        if (visible[orig] != was_visible)
-            filter_invoke(m_set_active,objects[orig],(void *[]){&visible[orig]});
+        if (visible[i] != unboxed_bool(filter_invoke(m_active_self,objects[i],NULL)))
+            filter_invoke(m_set_active,objects[i],(void *[]){&visible[i]});
     }
     // Move the requested rows to the front. Hidden siblings retain their relative order.
-    int next[FILTER_MAX], end = len;
-    for (int i=0; i<n; i++) {
-        int orig = search_ui.applied ? search_ui.order[i] : i;
-        if (!visible[orig]) next[end++] = orig;
-    }
     for (int i=0; i<len; i++) {
-        next[i] = indices[i];
         if (children[indices[i]] != filter_invoke(m_child,content,(void *[]){&i}))
             filter_invoke(m_sibling, children[indices[i]], (void *[]){&i});
     }
-    memcpy(search_ui.order,next,n*sizeof(int));
+    memcpy(search_ui.order,indices,len*sizeof(int));
     search_ui.quest_matches = len;
     search_ui.quest_index = -1;
+    search_ui.repair_rows = 1;
 #ifdef BUNKER_MOBILE_QUEST_ROWS
     quest_rows.dirty = 1;
 #endif
     filter_invoke(search_ui.rebuild,NULL,(void *[]){content});
+    quest_enter_rows(objects,indices,len);
     // ForceScroll looks up the original button, even after moving siblings.
     filter_invoke(search_ui.scroll,list,(void *[]){&target});
     return 1;
@@ -508,7 +509,7 @@ static void filter_apply(
     if (len < 0 || len > count) return;
     int reset = !len;
     if (reset) {
-        if (!search_ui.applied) {
+        if (!search_ui.applied && !search_ui.shop_refresh) {
             filter_remember_sources(kind,items,0,NULL);
             return;
         }
@@ -530,6 +531,7 @@ static void filter_apply(
     filter_remember_sources(kind,items,len<count ? count : 0,used);
     if (reset) filter_release();
     else search_ui.applied = 1;
+    search_ui.shop_refresh = 0;
     if (kind == FILTER_SUMMONS) {
         favorite_reset();
         int n = 0;
@@ -629,7 +631,9 @@ static void filter_tick(void *header) {
     uintptr_t identity = filter_identity(page,items,count);
     if (identity != search_ui.identity || kind != search_ui.last_kind) {
         if (search_ui.last_kind == FILTER_SUMMONS) favorite_reset();
-        if (cached && cached != page && search_ui.applied) filter_restore_page(cached);
+        int filtered = search_ui.applied || search_ui.shop_refresh;
+        if (cached && cached != page && filtered) filter_restore_page(cached);
+        search_ui.shop_refresh = filtered && kind >= FILTER_SHOP && cached == page;
         filter_release();
         if (search_ui.page) search_ui.release(search_ui.page);
         search_ui.page = kind && search_ui.hold && search_ui.target && search_ui.release
@@ -639,7 +643,9 @@ static void filter_tick(void *header) {
         search_ui.reorder=0;
         search_ui.last_kind = kind;
         filter_io_reset(kind,ms);
+        if (search_ui.shop_refresh) filter_io.restore = ms;
         search_ui.quest_index = -1;
+        search_ui.quest_matches = 0;
         search_ui.check_title = 0;
 #ifdef BUNKER_MOBILE_QUEST_ROWS
         quest_rows_bind(kind == FILTER_QUESTS ? list : NULL, count, ms);
@@ -649,7 +655,7 @@ static void filter_tick(void *header) {
 #ifndef BUNKER_MOBILE_QUEST_ROWS
     if (kind == FILTER_QUESTS) quest_rows_watch(list, count, ms);
 #endif
-    // Keep the button beside the title when the selected tab changes.
+    // A dialog or another page covers the filter.
     int shown = kind;
     if (front && page == cached) shown = 0;
     else if (kind) {
@@ -658,7 +664,7 @@ static void filter_tick(void *header) {
     }
 #ifdef __ANDROID__
     int skills = shown == FILTER_SUMMONS ? filter_skills(filter_ref(page, "_view")) : 0;
-    int covered = shown >= FILTER_QUESTS ? filter_notified(header) : skills && filter_film(header);
+    int covered = shown == FILTER_QUESTS || shown == FILTER_SHOP ? filter_notified(header) : skills && filter_film(header);
     int request = (*env)->CallStaticIntMethod(env, cls, search_ui.poll, shown, search_ui.generation,
                                                 (jboolean)covered, skills);
     if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return; }
@@ -669,7 +675,7 @@ static void filter_tick(void *header) {
 #endif
     if (request==-1) search_ui.reorder=0;
     if (kind == FILTER_SUMMONS) favorite_tick(page, shown && !request);
-    if (kind >= FILTER_QUESTS && search_ui.applied && !search_ui.finish_quest)
+    if (shown >= FILTER_QUESTS && search_ui.quest_matches && !search_ui.finish_quest)
         quest_check_title(list, quest_selected(list, page), ms);
     if (kind >= FILTER_QUESTS && search_ui.finish_quest) {
         if (request) search_ui.finish_quest = 0;
@@ -697,6 +703,11 @@ static void filter_tick(void *header) {
 #else
         if (unity_filter_rows(kind, items, count, request==-3))
             filter_apply(kind,page,list,source,items,count);
+        else if (request==-3 && search_ui.shop_refresh) {
+            // The last purchase may have exhausted every affordable offer.
+            filter_restore_page(page);
+            search_ui.shop_refresh = 0;
+        }
 #endif
     } else if (request == -2) {
         filter_apply(FILTER_ENV kind,page,list,source,items,count);

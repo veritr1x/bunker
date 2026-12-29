@@ -1,4 +1,4 @@
-"""When the in-game Filter button must stay out of the way."""
+"""Filter visibility, including shop tabs retained through inventory changes."""
 
 import re
 import shutil
@@ -22,7 +22,26 @@ typedef const char Method;
 typedef struct Node { const char *name; struct Node *parent, *child[8]; int count, active, message; } Node;
 static struct { uint64_t header[2]; int value; } box;
 static Node *windows;
-static struct { Method *find_go; } search_ui={"find"};
+#define FILTER_MAX 8
+static void *object_class(void *obj) { return obj; }
+static const char *class_name(void *cls) { return "RectTransform"; }
+static struct {
+    Method *find_go, *change, *scroll, *rebuild;
+    void *(*object_class)(void *);
+    const char *(*class_name)(void *);
+    int shop_refresh, applied, order[FILTER_MAX], quest_index, quest_matches, repair_rows;
+    int64_t next, finish_quest;
+} search_ui={"find","change","scroll","layout",object_class,class_name};
+static Node buttons[FILTER_MAX];
+static int selected;
+static void quest_enter_rows(void **objects,const int *indices,int len) {
+    for (int i=0;i<len;++i) assert(((Node *)objects[indices[i]])->active);
+}
+static Method *m_sibling="move", *m_set_active="show";
+static int quest_selected(void *list, void *page) { return selected; }
+static void *filter_ref(void *o,const char *field) { return !strcmp(field,"_content") ? o : buttons; }
+static void *filter_array(void *a,int *n) { *n=FILTER_MAX; return a; }
+static void *array_item(void *a,int i) { return (Node *)a+i; }
 static void *string_new(const char *s) { return (void *)s; }
 static struct { void *(*string_new)(const char *); } il2cpp={string_new};
 static Method *m_go_tr="self";
@@ -35,6 +54,16 @@ static void *filter_invoke(Method *m, void *o, void **args) {
     if (!strcmp(m,"parent")) return n->parent;
     if (!strcmp(m,"count")) { box.value=n->count; return &box; }
     if (!strcmp(m,"child")) return n->child[*(int *)args[0]];
+    if (m==m_set_active) n->active=*(uint8_t *)args[0];
+    if (m==search_ui.change) selected=*(int *)args[0];
+    if (m==m_sibling) {
+        int dest=*(int *)args[0], from=0;
+        Node **row=n->parent->child;
+        while (row[from]!=n) ++from;
+        assert(from>dest);
+        memmove(row+dest+1,row+dest,(from-dest)*sizeof(*row));
+        row[dest]=n;
+    }
     if (!strcmp(m,"active")) { box.value=n->active; return &box; }
     if (!strcmp(m,"message")) return n->message==(strstr(args[0],"MomPromotion") ? 2 : 1) ? n : NULL;
     return n;
@@ -47,7 +76,36 @@ static void add(Node *parent, Node *child) { child->parent=parent; parent->child
 """
 
 CHECKS = r"""
+static void purchase_refresh(void) {
+    Node list={"content"};
+    int sorted[]={7,2,4}, all[FILTER_MAX];
+    for (int i=0;i<FILTER_MAX;i++) {
+        add(&list,&buttons[i]);
+        buttons[i].active=1;
+        all[i]=i;
+    }
+    selected=4;
+    assert(filter_vertical(NULL,&list,sorted,3,FILTER_MAX,0)==1 && selected==7);
+    // A purchase replaces the data and clears the cached order. The same
+    // buttons remain in their filtered positions, with one now inactive.
+    selected=2;
+    search_ui.shop_refresh=1;
+    memset(search_ui.order,0,sizeof search_ui.order);
+    buttons[4].active=0;
+    for (int pass=0;pass<2;pass++) {
+        assert(filter_vertical(NULL,&list,sorted,3,FILTER_MAX,0)==1 && selected==2);
+        for (int i=0;i<FILTER_MAX;i++) {
+            assert(list.child[i]->active==(i<3));
+            if (i<3) assert(list.child[i]==&buttons[sorted[i]]);
+        }
+    }
+    search_ui.shop_refresh=0;
+    assert(filter_vertical(NULL,&list,all,FILTER_MAX,FILTER_MAX,1)==1 && selected==2);
+    for (int i=0;i<FILTER_MAX;i++) assert(list.child[i]==&buttons[i] && buttons[i].active);
+}
+
 int main(void) {
+    purchase_refresh();
     Node pages={"window_system"}, block={"block",.active=1}, home={"home",.active=1};
     Node subquests={"event_quest_top",.active=1}, quests={"quest_top",.active=1};
     add(&pages,&block); add(&pages,&home); add(&pages,&subquests);
@@ -88,11 +146,11 @@ int main(void) {
 
 @pytest.mark.skipif(not HAVE_CC, reason="requires a C compiler")
 class TestFilterVisibility:
-    def test_covered_pages_and_messages(self):
+    def test_shop_refresh_covered_pages_and_messages(self):
         source = SOURCE.read_text(encoding="utf-8")
         code = [
             re.search(rf"^static (?:int |void \*){name}\(.*?^}}\n", source, re.MULTILINE | re.DOTALL)[0]
-            for name in ("filter_front_window", "filter_passing", "filter_notified", "filter_film")
+            for name in ("filter_front_window", "filter_passing", "filter_notified", "filter_film", "filter_vertical")
         ]
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)

@@ -17,7 +17,7 @@ enum FilterAction { NONE, PAGE, TAG, WEAPON, HERO, FAMILY, CLEAR_TAG,
                     CLEAR_WEAPON, SORT_BY, DESCENDING, RESET, LETTER, NEXT, PREVIOUS,
                     EXTRA, PIN, PINNED, YEAR, MONTH, SOON, LIST_MOVE, DATE_SOURCE };
 typedef struct {
-    void *go, *text, *fill, *mark, *symbol;
+    void *go, *contents, *text, *fill, *mark, *symbol;
     enum FilterAction action;
     int value;
 } FilterControl;
@@ -76,17 +76,19 @@ static void filter_place(void *go, float x, float y, float width, float height, 
     filter_invoke(panel.scale,tr,(void *[]){zoom});
 }
 
-static void *filter_copy(void *original, void *parent, const char *name) {
+static void *filter_copy(FilterControl *cell, void *original, void *parent) {
     uint8_t no = 0;
     void *go = original ? filter_invoke(m_instantiate,NULL,(void *[]){original}) : NULL;
     void *tr = go ? filter_invoke(m_go_tr,go,NULL) : NULL;
     if (!tr) return NULL;
     filter_invoke(m_set_parent,tr,(void *[]){parent,&no});
-    filter_invoke(m_set_name,go,(void *[]){il2cpp.string_new(name)});
-    if (!filter_bind(go,filter_first(go,k_button))) {
+    filter_invoke(m_set_name,go,(void *[]){il2cpp.string_new("bunker_filter")});
+    void *button=filter_first(go,k_button);
+    if (!filter_bind(go,button)) {
         filter_invoke(panel.destroy,NULL,(void *[]){go});
         return NULL;
     }
+    cell->contents=filter_ref(button,"_targetScaleRectTransform");
     filter_visible(go,1);
     return go;
 }
@@ -219,12 +221,21 @@ static void *filter_game_frame(void *root) {
     return made;
 }
 
-// Beside the Subquests title: a copy of the header's own button, which keeps
-// the native tap handler and press animation, under the game's frame of its
-// Rates button or, where that is not found, Bunker's.
+static int filter_hide_children(void *root) {
+    void *count=filter_invoke(m_child_count,root,NULL);
+    int n=count ? FIELD(count,16,int) : 0;
+    for (int j=0;j<n;j++) {
+        void *child=filter_invoke(m_child,root,(void *[]){&j});
+        if (child) filter_visible(filter_go(child),0);
+    }
+    return n;
+}
+
+// DarkButton scales its contents on press. Keep the root at its full hit
+// size and put all replacement artwork inside the original animation target.
 static int filter_make(FilterControl *cell, void *original, void *parent) {
     uint8_t no=0;
-    void *go=filter_copy(original,parent,"bunker_filter");
+    void *go=filter_copy(cell,original,parent);
     if (!go) return 0;
     void *root=filter_invoke(m_go_tr,go,NULL);
     void *texts=components(go,k_text);
@@ -237,20 +248,21 @@ static int filter_make(FilterControl *cell, void *original, void *parent) {
         filter_invoke(panel.destroy,NULL,(void *[]){go});
         return 0;
     }
-    void *count=filter_invoke(m_child_count,root,NULL);
-    int n=count ? FIELD(count,16,int) : 0;
-    for (int j=0;j<n;j++) {
-        void *child=filter_invoke(m_child,root,(void *[]){&j});
-        if (child) filter_visible(filter_go(child),0);
+    int n=filter_hide_children(root);
+    if (cell->contents && filter_invoke(m_parent,cell->contents,NULL)==root) {
+        n=filter_hide_children(cell->contents);
+        filter_visible(filter_go(cell->contents),1);
+    } else {
+        cell->contents=root;
     }
     cell->go=go;
-    cell->fill=filter_image(root);
-    cell->mark=filter_image(root);
-    cell->symbol=filter_image(root);
+    cell->fill=filter_image(cell->contents);
+    cell->mark=filter_image(cell->contents);
+    cell->symbol=filter_image(cell->contents);
     filter_visible(filter_go(cell->symbol),0);
     cell->text=title;
     void *tr=filter_invoke(m_component_tr,title,NULL);
-    filter_invoke(m_set_parent,tr,(void *[]){root,&no});
+    filter_invoke(m_set_parent,tr,(void *[]){cell->contents,&no});
     int last=n+1;
     filter_invoke(m_sibling,tr,(void *[]){&last});
     filter_visible(filter_go(title),1);
@@ -430,16 +442,20 @@ static void filter_trigger(void *header, int shown) {
     inset=fmaxf(0,inset-10*unit);
     int quests=shown!=FILTER_SUMMONS;
     int tablet=!quests && w*9<h*16;
-    // Premium Shop has a longer title. Both shops leave room up to the
-    // currency counter, in place of the level shown on Subquests.
     float x=quests ? inset+(shown==FILTER_QUESTS ? 252 : 324)*unit-w/2 : w/2-inset-153*unit;
     float y=h/2-(quests ? 31 : tablet ? 88.5f : 85)*unit;
+    // Three counters can fill the Exchange header. Reserve the same spot to
+    // the left of To Event even on tabs where that link is hidden.
+    if (shown==FILTER_EXCHANGE) {
+        x=w/2-inset-162*unit;
+        y=87*unit-h/2;
+    }
     float width=quests ? 56 : tablet ? 84 : 78;
     float height=quests || tablet ? 28 : 26;
     // With the game's frame the button is the Summons one at two thirds its
     // size, and narrower, to fit between the title and the player's level.
     // Looked for again each time Subquests shows, until the game has loaded it.
-    if (quests && !filter_pill && (filter_pill=filter_game_frame(filter_invoke(m_go_tr,go,NULL)))) {
+    if (quests && !filter_pill && (filter_pill=filter_game_frame(c->contents))) {
         // Under the badge and the lettering, which filter_make put last.
         int first=0;
         filter_invoke(m_sibling,filter_invoke(m_component_tr,filter_pill,NULL),(void *[]){&first});

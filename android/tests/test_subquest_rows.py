@@ -23,10 +23,12 @@ typedef const char Method;
 typedef struct { uint64_t header[2]; void *alive; int enabled; } Object;
 typedef struct { uint64_t header[2]; float value; } Opacity;
 static Object list, view, content, root[FILTER_MAX], art[FILTER_MAX];
-static Opacity on, off;
+static Opacity on, off, inactive_on, inactive_off;
+static uint8_t entered[FILTER_MAX];
+static int animations;
 static int index_now, scroll, handles, visits, last_button;
 static void *objects[256], *k_rect = &view;
-static Method *m_set_active="set", *m_component_go="go", *m_active_self="self";
+static Method *m_set_active="set", *m_component_go="go", *m_active_self="self", *m_get_component="component";
 static void *hold_target(uint32_t h) { return objects[h]; }
 static uint32_t hold(void *obj, int pinned) {
     for (int i=1; i<256; ++i) if (!objects[i]) {
@@ -39,18 +41,21 @@ static uint32_t hold(void *obj, int pinned) {
 static void release(uint32_t h) { assert(objects[h]); objects[h]=NULL; --handles; }
 static void *klass(void *obj) { return k_rect; }
 static struct {
-    int quest_index, applied, order[FILTER_MAX], quest_matches;
+    int quest_index, applied, order[FILTER_MAX], quest_matches, repair_rows;
     int64_t check_title, finish_quest;
     void *(*target)(uint32_t);
     void (*release)(uint32_t);
     uint32_t (*hold)(void *, int);
     void *(*object_class)(void *);
 } search_ui={.quest_index=-1,.target=hold_target,.release=release,.hold=hold,.object_class=klass};
-static void *filter_field(void *o,const char *name) { return &index_now; }
+static void *filter_field(void *o,const char *name) {
+    if (!strcmp(name,"_isIn")) return &entered[(Object *)o-root];
+    return &index_now;
+}
 static int filter_number(void *o,const char *name) { return -1; }
 static void *filter_ref(void *o,const char *name) {
-    if (!strcmp(name,"_activeCanvasGroup")) return &on;
-    if (!strcmp(name,"_inactiveCanvasGroup")) return &off;
+    if (!strcmp(name,"_activeCanvasGroup")) return o==&root[1] ? &inactive_on : &on;
+    if (!strcmp(name,"_inactiveCanvasGroup")) return o==&root[1] ? &inactive_off : &off;
     if (!strcmp(name,"_viewPort")) return &view;
     if (!strcmp(name,"_content")) return &content;
     return o;
@@ -81,6 +86,20 @@ static int unboxed_bool(void *p) { return ((Object *)p)->enabled; }
 static int count(void *o);
 static void *child(void *o,int i);
 static void *filter_invoke(Method *m,void *o,void **args) {
+    if (m==m_get_component) return o;
+    if (!strcmp(m,"PlayInAnimationAsync")) {
+        int slot=(int)((Object *)o-root);
+        assert(!entered[slot] && !*(void **)args[0]);
+        entered[slot]=1;
+        animations++;
+        return o;
+    }
+    if (!strcmp(m,"OnActive") || !strcmp(m,"OnInactive")) {
+        if (o!=&root[3]) return NULL;  // also cover the simple alpha fallback
+        on.value=!strcmp(m,"OnActive");
+        off.value=1-on.value;
+        return o;
+    }
     if (m==m_set_active) ((Object *)o)->enabled=*(uint8_t *)args[0];
     if (m==m_components) {
         int i=(int)((Object *)o-art);
@@ -148,7 +167,23 @@ int main(void) {
     on.value=0; off.value=1;
     quest_check_title(&list,3,5500);
     quest_check_title(&list,3,6100);
-    assert(on.value==0 && off.value==1);
+    assert(on.value==1 && off.value==0);  // tap during entrance
+    // Applying a filter can interrupt the entrance of an unselected row.
+    // Keep its button clickable and restore the inactive title, not a selection.
+    search_ui.repair_rows=1; search_ui.quest_matches=2;
+    search_ui.order[0]=3; search_ui.order[1]=1;
+    search_ui.quest_index=-1;
+    quest_check_title(&list,3,6200);
+    assert(!inactive_off.value);
+    quest_check_title(&list,3,6800);
+    assert(inactive_off.value==1 && !inactive_on.value);
+    assert(!search_ui.repair_rows && on.value==1);
+    // A tab skipped by PlayIn needs its real entrance, not an alpha write.
+    void *rows[]={&root[0],&root[1],&root[2],&root[3]};
+    entered[3]=1;
+    quest_enter_rows(rows,search_ui.order,2);
+    quest_enter_rows(rows,search_ui.order,2);
+    assert(animations==1 && entered[1] && entered[3] && !entered[0] && !entered[2]);
     int played=badges[60][0].replays;
     quest_rows_bind(NULL,0,6200);
     assert(handles==0 && badges[60][0].replays==played);  // a page being left has nothing to play
