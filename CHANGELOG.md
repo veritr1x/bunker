@@ -4,11 +4,24 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 2.17.1 (2026-12-29)
 
-### Fixes
+### Story recovery
 
-- Closing the game on a main-story win screen no longer traps the save in that battle. Before, the next start went straight back into the won battle and showed a black screen after every win or retire. Saves already caught this way continue from the field after the battle the next time you sign in.
+- Closing the game on a main-story victory screen no longer sends you back into a battle you already won. If your save is stuck in that loop, sign in again after updating to continue from the next field.
+
+### Mama’s News
+
+- Mama’s News now finishes the first anniversary countdown on Global. The announcement ends after its third caption, so you can continue to the login bonus. JP keeps all four pages.
+- If a picture or movie is missing in Global or JP, the game can show a still image with the original caption. If no usable image is available, Bunker leaves the announcement out until its files are restored and keeps it marked as unread.
+
+### Summons
+
+- Daily Summons now count toward Daily Summons missions, including draws from the Premium tab. Gem roulette spins no longer count.
+- Chapter and Dark Memory Summons limit each batch to the prizes left in the box. With 56 prizes left and enough tickets, for example, you can draw 50 and then take the last six together. **Summon Again** is disabled when the previous draw would exceed the remaining stock.
+- Featured Items and the full prize list now agree after the monthly refill. Event summon details show the current level and its remaining prizes first.
+
+Use the matching [re[in]comp 1.16.1 player](https://github.com/veritr1x/reincomp/releases/tag/v1.16.1) or [rebuild your game](https://veritr1x.github.io/bunker/) for the new draw buttons. On Switch, replace just the NRO and keep your saves and `revision/0` in place.
 
 ## 2.17.0 (2026-12-29)
 
