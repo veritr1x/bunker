@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"lunar-tear/server/internal/masterdata/memorydb"
 )
 
 // Translator serves the active language pack: list requests get the original
@@ -19,6 +21,7 @@ import (
 // those bundles are served from their own folder. Everything else, and
 // everything while no pack was ever used, passes through untouched.
 type Translator struct {
+	News                                       *memorydb.MamaNewsMedia // available announcement media, fixed for this run
 	japanese                                   bool
 	packPath, buildsDir, statePath, statusPath string
 	assetsRevision, listPath                   string
@@ -141,6 +144,7 @@ func (t *Translator) Start() {
 		t.banners = b
 		t.rewardsServed = b != nil && strings.Contains(t.storedState(), bannerMark+b.ID)
 	}
+	t.News = t.newsMedia(info.News)
 	if m, err := buildMotions(t.assetsRevision, t.listPath, t.listMD5, t.motionsDir, t.wantMotions, t.wantStill); err != nil {
 		log.Printf("[Motions] off: %v", err)
 	} else if m != nil {

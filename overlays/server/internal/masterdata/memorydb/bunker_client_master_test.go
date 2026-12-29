@@ -3,10 +3,59 @@ package memorydb
 import (
 	"bytes"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/vmihailenco/msgpack/v5"
 )
+
+func TestMamaNewsAnniversaryPages(t *testing.T) {
+	// Global's third page closes the announcement. Only Japan has a fourth caption.
+	pages := [][5]int{
+		{239, 4, 385, 0, 1404},
+		{240, 1, 385, 0, 1401}, {240, 2, 386, 0, 1402}, {240, 3, 385, 0, 1403}, {240, 4, 385, 0, 1404},
+		{241, 1, 385, 0, 1401},
+	}
+	jp := [][]any{{1403, 1, "bonus"}, {1404, 1, "closing"}}
+	global := [][]any{{1403, 1, "bonus"}, {1403, 2, "closing"}, {1403, 3, "closing"}, {1404, 1, "closing"}}
+	for _, tc := range []struct {
+		name  string
+		texts [][]any
+		want  [][5]int
+	}{
+		{"Global", global, slices.Delete(slices.Clone(pages), 4, 5)},
+		{"Japan", jp, pages},
+		{"already localized", append(global, []any{1404, 2, "extra"}), pages},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := encrypt(t, masterOf(t, map[string][]byte{
+				"m_config":              mustMarshal(t, [][]string{}),
+				"m_dokan_content_group": mustMarshal(t, pages),
+				"m_dokan_text":          mustMarshal(t, tc.texts),
+			}, []string{"m_config", "m_dokan_content_group", "m_dokan_text"}))
+			client, err := ClientMaster(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(tc.want) == len(pages) && !bytes.Equal(source, client) {
+				t.Fatal("rewrote an announcement that already has its captions")
+			}
+			r, err := OpenReader(write(t, client))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			got, err := ReadFrom[[5]int](r, "m_dokan_content_group")
+			if err != nil || !slices.Equal(got, tc.want) {
+				t.Fatalf("pages = %v, %v, want %v", got, err, tc.want)
+			}
+			again, err := ClientMaster(client)
+			if err != nil || !bytes.Equal(again, client) {
+				t.Fatal("applying the correction twice changed the download")
+			}
+		})
+	}
+}
 
 func TestWeaponLimitInClientMaster(t *testing.T) {
 	for _, value := range []string{"999", "2000", "2750", "500"} {
@@ -129,6 +178,26 @@ func TestClientMasterAgainstGameData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Compare every surviving page byte for byte, including the order and
+	// integer encodings. Japan uses a different third image and keeps page 4.
+	const news = "m_dokan_content_group"
+	pages, err := clientTable[msgpack.RawMessage](orig, tables, news)
+	if err != nil {
+		t.Fatal(err)
+	}
+	third := mustMarshal(t, [5]int{240, 3, 385, 0, 1403})
+	globalThird := slices.IndexFunc(pages, func(page msgpack.RawMessage) bool { return bytes.Equal(page, third) })
+	if globalThird >= 0 {
+		fourth := globalThird + 1
+		if fourth >= len(pages) || !bytes.Equal(pages[fourth], mustMarshal(t, [5]int{240, 4, 385, 0, 1404})) {
+			t.Fatal("expected the extra fourth page in the Global master")
+		}
+		want := slices.Delete(pages, fourth, fourth+1)
+		got, err := clientTable[msgpack.RawMessage](toc, blob, news)
+		if err != nil || !bytes.Equal(mustMarshal(t, got), mustMarshal(t, want)) {
+			t.Fatalf("Global news should omit only the untranslated fourth page: %v", err)
+		}
+	}
 	for name, p := range orig {
 		if replacement, ok := overrides[name]; ok {
 			q := toc[name]
@@ -137,7 +206,7 @@ func TestClientMasterAgainstGameData(t *testing.T) {
 			}
 			continue
 		}
-		if name == "m_config" {
+		if name == "m_config" || (name == news && globalThird >= 0) {
 			continue
 		}
 		q, ok := toc[name]

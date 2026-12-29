@@ -6,7 +6,43 @@ import (
 	"regexp"
 	"testing"
 	"time"
+
+	"lunar-tear/server/internal/masterdata/memorydb"
 )
+
+func TestMamaNewsMediaVersion(t *testing.T) {
+	setOriginalDates(t, false)
+	master := viewMasterDir(t, true)
+	t.Cleanup(func() { SetMamaNewsMedia(nil) })
+	base := masterVersion(t, master)
+	install := func(ids ...int) string {
+		images := make(map[int]bool)
+		for _, id := range ids {
+			images[id] = true
+		}
+		SetMamaNewsMedia(map[string]*memorydb.MamaNewsMedia{
+			"android": {Images: map[int]bool{119: true}},
+			"ios":     {Images: images},
+		})
+		return masterVersion(t, master)
+	}
+	first := install(118, 119)
+	if base == first || install(119, 118) != first {
+		t.Fatal("news asset version should be stable across launches")
+	}
+	if install(118) == first || install(118, 119) != first {
+		t.Fatal("missing or restored files must refresh the download")
+	}
+	setOriginalDates(t, true)
+	if install(118, 119) == install(118) {
+		t.Fatal("original dates use a stale copy")
+	}
+	setOriginalDates(t, false)
+	SetMamaNewsMedia(map[string]*memorydb.MamaNewsMedia{"": nil})
+	if masterVersion(t, master) != base {
+		t.Fatal("Global inherited Japanese media")
+	}
+}
 
 func masterVersion(t *testing.T, master string) string {
 	t.Helper()
@@ -30,7 +66,7 @@ func TestVersionFollowsMasterContent(t *testing.T) {
 	setOriginalDates(t, false)
 	master := viewMasterDir(t, false)
 	first := masterVersion(t, master)
-	if !regexp.MustCompile(`^20240404193219_\d+_w3$`).MatchString(first) {
+	if !regexp.MustCompile(`^20240404193219_\d+_w4$`).MatchString(first) {
 		t.Fatalf("unexpected version format %q", first)
 	}
 
@@ -60,7 +96,7 @@ func TestVersionFollowsMasterContent(t *testing.T) {
 	if changed == first {
 		t.Fatalf("changed bytes kept version %s", first)
 	}
-	if !regexp.MustCompile(`^20240404193219_\d+_w3$`).MatchString(changed) {
+	if !regexp.MustCompile(`^20240404193219_\d+_w4$`).MatchString(changed) {
 		t.Fatalf("unexpected version format %q", changed)
 	}
 }
@@ -71,7 +107,7 @@ func TestViewVersionStampsTheViewFile(t *testing.T) {
 	master := viewMasterDir(t, true)
 	setOriginalDates(t, true)
 	on := masterVersion(t, master)
-	if !regexp.MustCompile(`^20240404193219_\d+_w3_view$`).MatchString(on) {
+	if !regexp.MustCompile(`^20240404193219_\d+_w4_view$`).MatchString(on) {
 		t.Fatalf("unexpected view version %q", on)
 	}
 	view := filepath.Join(filepath.Dir(master), ViewMasterName)

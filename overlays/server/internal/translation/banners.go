@@ -47,7 +47,7 @@ import (
 // (prm218 with recreate_promotions.py's image from the pack, its title text in
 // the language's own lettering; prm219 has none), and global events' pages
 // Japanese never had, from English.
-const bannerVersion = "20"
+const bannerVersion = "22"
 
 // promotionImages: the Mama's News image, the language it is missing in, and
 // the language its bundle is built from; withImage: only with the pack's image.
@@ -493,6 +493,9 @@ func objectID(content []byte, used map[string]bool) string {
 func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) ([]byte, error), summons map[string]string) (*Banners, error) {
 	specs := append(bannerSpecs(), summonSpecs(summons)...)
 	specs = append(specs, mapNewsTemplate)
+	for _, lang := range bannerLanguages {
+		specs = append(specs, newsCardTemplate(lang))
+	}
 	quests, err := questBannerSpecs(packFile)
 	if err != nil {
 		return nil, err
@@ -612,6 +615,9 @@ func buildBanners(assets, listPath, listMD5, dir string, packFile func(string) (
 		pixels := images[s.Path]
 		if s.Path == mapNewsPath {
 			pixels = mapNewsPixels()
+		}
+		if s.New == "prm099" {
+			pixels = newsCardPixels()
 		}
 		if s.WebP != "" {
 			pixels, err = packFile("img/" + s.WebP + ".webp")

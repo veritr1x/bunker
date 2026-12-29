@@ -60,6 +60,11 @@ func mapNewsPixels() []byte {
 		}
 		return ink
 	}
+	return newsPixels(colour)
+}
+
+func newsPixels(colour func(x, y int) int) []byte {
+	const cols, rows = 120, 61
 	out := make([]byte, 0, cols*rows*16)
 	for y := rows - 1; y >= 0; y-- {
 		for x := 0; x < cols; x++ {

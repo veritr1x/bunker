@@ -2,11 +2,15 @@ package service
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
+	"hash/crc32"
 	"io"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata/memorydb"
@@ -16,6 +20,26 @@ import (
 // view: the loop's data with no date shift (android_calendar.py VIEW_NAME),
 // beside the master data.
 const ViewMasterName = "calendar-view.bin.e"
+
+type newsCatalog struct {
+	platforms map[string]*memorydb.MamaNewsMedia
+	version   string
+}
+
+var newsAssets atomic.Pointer[newsCatalog]
+
+// Both platforms share the version RPC. Include both snapshots in its
+// suffix, then serve the requesting platform's copy over HTTP.
+func SetMamaNewsMedia(platforms map[string]*memorydb.MamaNewsMedia) {
+	for _, media := range platforms {
+		if media != nil {
+			data, _ := json.Marshal(platforms)
+			newsAssets.Store(&newsCatalog{platforms, fmt.Sprintf("_n%08x", crc32.ChecksumIEEE(data))})
+			return
+		}
+	}
+	newsAssets.Store(nil)
+}
 
 // viewMasterFile is the game data file the client gets: the view copy in the
 // original-dates view if it was built, else the master data itself.
@@ -31,13 +55,17 @@ func viewMasterFile(masterPath string) string {
 }
 
 // viewMasterSuffix marks the version of the view copy, so a switch makes the
-// client download the other file. Both versions also invalidate the
-// cached master without the premium pass on existing installations.
+// client download the other file. Invalidate both cached copies when
+// ClientMaster changes, including the anniversary news correction.
 func viewMasterSuffix(masterPath string) string {
-	if viewMasterFile(masterPath) != masterPath {
-		return "_w3_view"
+	suffix := "_w4"
+	if assets := newsAssets.Load(); assets != nil {
+		suffix += assets.version
 	}
-	return "_w3"
+	if viewMasterFile(masterPath) != masterPath {
+		return suffix + "_view"
+	}
+	return suffix
 }
 
 // Serve the config the server uses, even if this installation still has
@@ -57,7 +85,14 @@ func serveClientMaster(w http.ResponseWriter, r *http.Request, path string) {
 	data := make([]byte, info.Size())
 	_, err = io.ReadFull(file, data)
 	if err == nil {
-		data, err = memorydb.ClientMaster(data)
+		var media *memorydb.MamaNewsMedia
+		if assets := newsAssets.Load(); assets != nil {
+			media = assets.platforms[""]
+			if media == nil {
+				media = assets.platforms[RequestPlatform(r)]
+			}
+		}
+		data, err = memorydb.ClientMasterWithNews(data, media)
 	}
 	if err != nil {
 		log.Printf("[Master] build client data: %v", err)

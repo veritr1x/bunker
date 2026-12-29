@@ -169,9 +169,15 @@ type translators struct {
 func startTranslators(assetRoot, dataRoot, platform string, setup func(*translation.Translator)) translators {
 	if devicePlatform == 0 && servesOthers() {
 		each, first := newTranslators(assetRoot, dataRoot, "", setup)
+		media := make(map[string]*memorydb.MamaNewsMedia)
+		for p, t := range each {
+			media[p] = t.News
+		}
+		service.SetMamaNewsMedia(media)
 		return translators{each, first}
 	}
 	_, first := newTranslators(assetRoot, dataRoot, platform, setup)
+	service.SetMamaNewsMedia(map[string]*memorydb.MamaNewsMedia{"": first.News})
 	return translators{nil, first}
 }
 
