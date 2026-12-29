@@ -56,7 +56,7 @@ SETTINGS = {
     "fps": Setting(
         "30",
         [
-            *_choices("fps", "30", "60", "90", "120"),
+            *_choices("fps", "30", "45", "60", "90", "120"),
             *_choices("fps", "144", "165", platforms=DESKTOP),
             *_choices("fps", "max"),
             Choice("1000", "pods.display.option.fps_unlimited"),
@@ -123,7 +123,7 @@ SETTINGS = {
 # separate from PLATFORMS, which also defines the remote server's profiles.
 # Full HD reserves a 1920x1080 window on the next launch.
 SWITCH_OPTIONS = {
-    "fps": ("30", "60", "1000"),
+    "fps": ("30", "45", "60", "1000"),
     "resolution": ("540", "640", "default", "1080"),
     "screen": ("full",),
     "shadows": ("on", "off"),

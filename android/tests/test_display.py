@@ -105,20 +105,21 @@ class TestSettings:
         }
 
     @pytest.mark.parametrize("platform", ["android", "ios", "switch"])
-    def test_unlimited_round_trips_on_the_display_page(self, monkeypatch, platform):
+    @pytest.mark.parametrize(("fps", "key", "label"), [("45", "fps_45", "45 fps"), ("1000", "fps_unlimited", "Unlimited")])
+    def test_frame_rate_round_trips_on_the_display_page(self, monkeypatch, platform, fps, key, label):
         monkeypatch.setattr(self.display, "PLATFORM", platform)
         monkeypatch.setattr(self.display, "config", SimpleNamespace(DATA_DIR=self.conf.parent))
         monkeypatch.setattr(self.display, "DEFAULTS", self.display.defaults(platform))
         app = FastAPI()
         app.include_router(self.display.router)
         client = TestClient(app)
-        assert dict(self.display.options(platform)["fps"])["1000"] == "pods.display.option.fps_unlimited"
-        assert '<option value="1000">Unlimited</option>' in client.get("/display").text
-        answer = client.post("/display", data={"fps": "1000", "resolution": "default"}, follow_redirects=False)
+        assert dict(self.display.options(platform)["fps"])[fps] == f"pods.display.option.{key}"
+        assert f'<option value="{fps}">{label}</option>' in client.get("/display").text
+        answer = client.post("/display", data={"fps": fps, "resolution": "default"}, follow_redirects=False)
         assert answer.status_code == 303 and "message=" in answer.headers["location"]
-        assert "fps=1000\n" in self.conf.read_text()
-        assert self.display.read_settings(self.conf)["fps"] == "1000"
-        assert '<option value="1000" selected>Unlimited</option>' in client.get("/display").text
+        assert f"fps={fps}\n" in self.conf.read_text()
+        assert self.display.read_settings(self.conf)["fps"] == fps
+        assert f'<option value="{fps}" selected>{label}</option>' in client.get("/display").text
         assert all(self.display.read_settings(self.conf)[key] == "on" for key in ("bloom", "reflections", "shadows"))
         answer = client.post("/display", data={"fps": "60", "resolution": "default"}, follow_redirects=False)
         assert answer.status_code == 303 and self.display.read_settings(self.conf)["fps"] == "60"
@@ -159,7 +160,7 @@ class TestSettings:
     def test_switch_only_offers_settings_the_player_applies(self, monkeypatch):
         offered = self.display.options("switch")
         assert "switch" not in self.display.PLATFORMS  # no remote profile
-        assert [v for v, _ in offered["fps"]] == ["30", "60", "1000"]
+        assert [v for v, _ in offered["fps"]] == ["30", "45", "60", "1000"]
         assert [v for v, _ in offered["resolution"]] == ["540", "640", "default", "1080"]
         monkeypatch.setattr(self.display, "PLATFORM", "switch")
         monkeypatch.setattr(self.display, "DEFAULTS", {**self.display.defaults("switch"), "fps": "60"})
