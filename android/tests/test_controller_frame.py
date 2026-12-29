@@ -72,6 +72,8 @@ static char news_table, daily, introduction, header, gift, mission, action, roul
 static int badges_gone, badge_queries;
 static void *news_rows[] = {&daily, &introduction}, *actions[] = {&action};
 static int announcements, introductions, counts, buttons, unexpected;
+static char context, mission_context;
+static int32_t *observer, sale_writes;
 static uintptr_t length(void *a) {
     if (a == screen || a == actions) return 1;
     return a == rows || a == news_rows ? 2 : 0;
@@ -104,7 +106,16 @@ static void field_get_value(void *obj, void *f, void *out) {
     if (obj == &header && !strcmp(f, "_giftBadge")) *(void **)out = &gift;
     if (obj == &header && !strcmp(f, "_missionBadge")) *(void **)out = &mission;
     if (obj == &action && !strcmp(f, "_rouletteRewardButton")) *(void **)out = &roulette;
+    if (obj == &context && !strcmp(f, "<Mission>k__BackingField")) *(void **)out = &mission_context;
+    if (obj == &mission_context && !strcmp(f, "<Observer>k__BackingField")) *(void **)out = observer;
+    if (obj == observer && !strcmp(f, "_firstIgnoreLimitedOpenCount")) *(int32_t *)out = *observer;
     if (!strcmp((const char *)f, "m_RaycastResultCache")) { void *b = box; memcpy(out, &b, sizeof b); }
+}
+static void field_set_value(void *obj, void *f, void *value) {
+    if (obj == observer && !strcmp(f, "_firstIgnoreLimitedOpenCount")) {
+        *observer = *(int32_t *)value;
+        ++sale_writes;
+    } else ++unexpected;
 }
 static void *get_type(void *k) { return k; }
 static void *object_get_class(void *obj) { (void)obj; return &looked[0]; }
@@ -124,6 +135,7 @@ static void *runtime_invoke(Method *m, void *obj, void **args, void **error) {
     if (obj == &canvas && !strcmp(name, "set_enabled") && !*(uint8_t *)args[0]) ++hidden;
     if (obj == &splash && !strcmp(name, "OnTap")) ++taps;
     if (!strcmp(name, "get_Master") && !loaded) return NULL;
+    if (!strcmp(name, "get_ActiveContext")) return &context;
     if (!strcmp(name, "get_EntityMTitleFlowMovieTable")) return &table;
     if (!strcmp(name, "get_EntityMDokanTable")) return &news_table;
     if (!strcmp(name, "get_StartDatetime")) return obj;
@@ -151,6 +163,7 @@ static void *resolve(const char *name) {
         {"il2cpp_assembly_get_image", (void *)assembly_get_image}, {"il2cpp_class_from_name", (void *)class_from_name},
         {"il2cpp_class_get_method_from_name", (void *)method_from_name}, {"il2cpp_class_get_field_from_name", (void *)field_from_name},
         {"il2cpp_field_get_value", (void *)field_get_value}, {"il2cpp_class_get_type", (void *)get_type},
+        {"il2cpp_field_set_value", (void *)field_set_value},
         {"il2cpp_type_get_object", (void *)get_type}, {"il2cpp_object_get_class", (void *)object_get_class},
         {"il2cpp_object_new", (void *)object_new}, {"il2cpp_object_unbox", (void *)object_unbox},
         {"il2cpp_runtime_invoke", (void *)runtime_invoke}, {"il2cpp_array_length", (void *)length},
@@ -313,6 +326,33 @@ static void *resolve(const char *name) {
             WORLD,
         )
         assert out == ["2", "0", "0", "4", "0", "1", "0", "0", "2", "1", "0", "4", "0", "0", "0", "0", "0"]
+
+    def test_sale_notifications_follow_the_current_observer_without_silencing_missions(self):
+        out = run(
+            r"""
+            bunker_pad_prepare(resolve);
+            int32_t first = 0, second = 0;
+            observer = &first;
+            bunker_pad_frame(NULL, 1);
+            printf("%d ", sale_writes);
+            FILE *f = fopen("skip_startup.conf", "w");
+            fputs("hide_sale_notifications=on\r\n", f); fclose(f);
+            bunker_startup_load("skip_startup.conf");
+            observer = NULL;
+            bunker_pad_frame(NULL, 1);
+            observer = &first;
+            usleep(120000);
+            bunker_pad_frame(NULL, 1);
+            usleep(120000);
+            bunker_pad_frame(NULL, 1);
+            observer = &second;
+            usleep(120000);
+            bunker_pad_frame(NULL, 1);
+            printf("%d %d %d %d", first == INT32_MAX, second == INT32_MAX, sale_writes, unexpected);
+        """,
+            WORLD,
+        )
+        assert out == ["0", "1", "1", "2", "0"]
 
     def test_destroyed_badges_stop_managed_calls_until_recreated(self):
         out = run(

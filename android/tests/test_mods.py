@@ -494,7 +494,7 @@ class TestPage:
             asyncio.run(android_mods.save(request))
             assert not path.exists()
 
-    def test_news_counts_and_roulette_save_independently(self, render, monkeypatch):
+    def test_startup_and_interface_switches_save_independently(self, render, monkeypatch):
         with tempfile.TemporaryDirectory() as tmp:
             save = _SaveSettings()
             monkeypatch.setattr(android_mods.config, "GAME_DB_PATH", Path(tmp) / "game.db")
@@ -508,8 +508,9 @@ class TestPage:
                 "skipMamaNews": "skip_news",
                 "hideRewardCounts": "hide_reward_counts",
                 "hideRoulette": "hide_roulette",
+                "hideSaleNotifications": "hide_sale_notifications",
             }
-            for selected in [set(names), {"skipMamaNews"}, {"hideRewardCounts"}, {"hideRoulette"}, set()]:
+            for selected in [set(names), *({name} for name in names), set()]:
                 form.values = dict.fromkeys(selected, "on")
                 asyncio.run(android_mods.save(request))
                 assert save.calls[-1] == android_mods.OFF

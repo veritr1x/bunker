@@ -39,6 +39,7 @@ static struct {
     Method *(*class_get_method_from_name)(void *, const char *, int);
     void *(*class_get_field_from_name)(void *, const char *);
     void (*field_get_value)(void *, void *, void *);
+    void (*field_set_value)(void *, void *, void *);
     void *(*class_get_type)(void *);
     void *(*type_get_object)(void *);
     void *(*object_get_class)(void *);
@@ -472,8 +473,8 @@ static void *kept(const Kept *k) { return k->handle ? handles.target(k->handle) 
 // Startup and interface mods use the controller's IL2CPP helpers on the Unity thread.
 // Never send a general Skip, which could reach a story scene.
 static struct {
-    int splash, movies, news, hide_counts, hide_roulette;
-    uint64_t next_lookup, next_roulette;
+    int splash, movies, news, hide_counts, hide_roulette, hide_sales;
+    uint64_t next_lookup, next_roulette, next_sales;
     Kept screen, roulette;
 } startup;
 
@@ -490,6 +491,7 @@ void bunker_startup_load(const char *path) {
         else if (!strcmp(line, "skip_news=on")) startup.news = 1;
         else if (!strcmp(line, "hide_reward_counts=on")) startup.hide_counts = 1;
         else if (!strcmp(line, "hide_roulette=on")) startup.hide_roulette = 1;
+        else if (!strcmp(line, "hide_sale_notifications=on")) startup.hide_sales = 1;
     }
     if (file) fclose(file);
     ExternalPlayer p = external_player(path);
@@ -497,6 +499,26 @@ void bunker_startup_load(const char *path) {
     startup.news = external_switch(startup.news, p.news);
     startup.hide_counts = external_switch(startup.hide_counts, p.counts);
     startup.hide_roulette = external_switch(startup.hide_roulette, p.roulette);
+}
+
+// MissionObserver skips the initial batch of limited offers before queuing
+// any banners. Extend that count for each new observer, leaving the separate
+// mission count, the shop and the last notification time alone.
+static void hide_sale_notifications(uint64_t time) {
+    if (!startup.hide_sales || !api.field_set_value || time < startup.next_sales) return;
+    startup.next_sales = time + 100;
+    static void *context_api;
+    if (!context_api) context_api = klass("Dark.Kernel", "ContextApi");
+    void *context = NULL;
+    if (!invoke(context_api, NULL, "get_ActiveContext", 0, NULL, &context)) return;
+    void *mission = field(context, "<Mission>k__BackingField");
+    void *observer = field(mission, "<Observer>k__BackingField");
+    if (!observer) return;
+    void *count = api.class_get_field_from_name(api.object_get_class(observer), "_firstIgnoreLimitedOpenCount");
+    if (!count) return;
+    int32_t current = 0, ignore = INT32_MAX;
+    api.field_get_value(observer, count, &current);
+    if (current != ignore) api.field_set_value(observer, count, &ignore);
 }
 
 // Give only the selected announcements or title-flow movies an empty display
@@ -1181,6 +1203,7 @@ static void frame(void *self, int covered) {
 #endif
     event_system = self;
     uint64_t time = milliseconds();
+    hide_sale_notifications(time);
     int direct = (atomic_load(&setting_bits) & 1) != 0, walk_on = (atomic_load(&setting_bits) & 2) != 0;
     PadSettings settings = {1, 1, direct, walk_on, 1, 1, 1};
     now.direct = direct;
@@ -1282,6 +1305,7 @@ void bunker_pad_prepare(void *(*resolve)(const char *)) {
     LOAD(class_get_type) LOAD(type_get_object) LOAD(object_get_class) LOAD(object_new)
     LOAD(object_unbox) LOAD(runtime_invoke) LOAD(array_length) LOAD(array_object_header_size)
 #undef LOAD
+    *(void **)&api.field_set_value = resolve("il2cpp_field_set_value");
     // Walking's change-of-direction fix needs these; without them walking only limits the push.
     *(void **)&walk.class_init = resolve("il2cpp_runtime_class_init");
     *(void **)&walk.static_get = resolve("il2cpp_field_static_get_value");

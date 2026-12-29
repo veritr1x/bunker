@@ -2561,6 +2561,8 @@
   "pods.mods.mod.hide_reward_counts_info": "Hide the numbers on Missions and Gift Box. Open either one to claim rewards as usual. Gifts can still expire.",
   "pods.mods.mod.hide_roulette": "Hide Mama’s roulette button",
   "pods.mods.mod.hide_roulette_info": "Hide the daily Special Gift Roulette button and its countdown. Turn this off and restart to bring it back.",
+  "pods.mods.mod.hide_sale_notifications": "Hide limited-time sale notifications",
+  "pods.mods.mod.hide_sale_notifications_info": "Hide countdown banners for limited-time packs, shops and summons. Mission alerts still appear and offers stay available. Restart the game to apply.",
   "pods.mods.mod.include_subjugation": "Include Subjugation bosses",
   "pods.mods.mod.include_subjugation_info": "Applies the Hard enemies multiplier to Subjugation bosses. Rewards still depend on your score. Has no effect when Hard enemies is off.",
   "pods.mods.mod.lost_item_gems": "Lost Items give gems",
