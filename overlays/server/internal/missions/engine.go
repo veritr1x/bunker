@@ -284,12 +284,17 @@ func collect(before, after *store.UserState, method string, req any) *counts {
 		}
 		c.gacha[""] += n
 		c.banners[id] += n
-		if GachaLabel != nil && GachaLabel(id) == model.GachaLabelChapter {
-			c.gacha["chapter"] += n
+		if GachaLabel == nil {
+			continue
 		}
-	}
-	if n := int64(after.Gacha.TodaysCurrentDrawCount - before.Gacha.TodaysCurrentDrawCount); n > 0 {
-		c.gacha["daily"] += n
+		switch GachaLabel(id) {
+		case model.GachaLabelChapter:
+			c.gacha["chapter"] += n
+		case model.GachaLabelPortalCage:
+			// Daily Summons keep the room's label even in Premium.
+			// TodaysCurrentDrawCount tracks the gem roulette.
+			c.gacha["daily"] += n
+		}
 	}
 	if n := after.Ext.Friends.TotalSent - before.Ext.Friends.TotalSent; n > 0 {
 		c.amount["cheer_friend"] += n

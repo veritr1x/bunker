@@ -10,6 +10,7 @@ import (
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/database"
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/store/sqlite"
@@ -570,6 +571,45 @@ func TestPlayHistory(t *testing.T) {
 	}
 	for _, it := range items {
 		t.Logf("history %d: %d", it.HistoryItemId, it.Count)
+	}
+}
+
+func TestDailySummonMissions(t *testing.T) {
+	saved := GachaLabel
+	t.Cleanup(func() { GachaLabel = saved })
+	labels := map[int32]int32{50030: model.GachaLabelPortalCage, 144: model.GachaLabelPremium, 9: model.GachaLabelChapter}
+	GachaLabel = func(id int32) int32 { return labels[id] }
+
+	cat := &Catalog{Missions: []*Mission{
+		{EntityMMission: missionDefinition(32301, ruleCondition{18}, 5), Rule: Rule{Kind: "gacha_draw", Gacha: "daily"}},
+		{EntityMMission: missionDefinition(32302, ruleCondition{18}, 50), Rule: Rule{Kind: "gacha_draw", Gacha: "daily"}},
+	}}
+	var u store.UserState
+	u.EnsureMaps()
+	u.Gacha.BannerStates[50030] = store.GachaBannerState{DrawCount: 10}
+	before := store.CloneUserState(u)
+	u.Gacha.TodaysCurrentDrawCount++
+	cat.Track(&before, &u, pb.GachaService_RewardDraw_FullMethodName, &pb.RewardDrawRequest{}, 1000)
+	if got := u.Missions[32301].ProgressValue; got != 0 {
+		t.Errorf("roulette spin counted as %d Daily Summons", got)
+	}
+
+	before = store.CloneUserState(u)
+	u.Gacha.BannerStates[50030] = store.GachaBannerState{DrawCount: 15}
+	cat.Track(&before, &u, pb.GachaService_Draw_FullMethodName, &pb.DrawRequest{GachaId: 50030, ExecCount: 1}, 2000)
+	if got := u.Missions[32301]; got.MissionProgressStatusType != StatusClear || got.ProgressValue != 5 {
+		t.Errorf("five Daily Summons should clear the first mission: %+v", got)
+	}
+	if got := u.Missions[32302].ProgressValue; got != 5 {
+		t.Errorf("Daily Summons progress = %d, want 5", got)
+	}
+
+	before = store.CloneUserState(u)
+	u.Gacha.BannerStates[144] = store.GachaBannerState{DrawCount: 10}
+	u.Gacha.BannerStates[9] = store.GachaBannerState{DrawCount: 3}
+	c := collect(&before, &u, pb.GachaService_Draw_FullMethodName, nil)
+	if c.gacha["daily"] != 0 || c.gacha["chapter"] != 3 || c.gacha[""] != 13 {
+		t.Errorf("premium and chapter draws: %v", c.gacha)
 	}
 }
 
