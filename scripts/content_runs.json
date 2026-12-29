@@ -1,0 +1,74 @@
+{
+  "summons": {
+    "both": {
+      "2nd Anniversary Free Summons": [463, 464, 465, 466],
+      "Crossover Quest Support Paid-Only Multi-Step Summons": [522001, 527001],
+      "Dark-Elemental Summons": [75, 90],
+      "Drakengard 3 Crossover Summons": [31, 180],
+      "Fire-Elemental Summons": [71, 9000011],
+      "Healer/Support ★★★★ Guaranteed Summons · Fire, Water, Wind": [506, 9505061, 9505062],
+      "Healer/Support ★★★★ Guaranteed Summons · Light, Dark": [507, 9505071, 9505072],
+      "Light-Elemental Summons": [74, 89],
+      "Monthly Featured Paid-Only Multi-Step Summons": [534001, 551001],
+      "Monthly Featured Summons": [414, 422, 462],
+      "Monthly Multi-Step Summons": [524001, 530001],
+      "New Year's Celebration Free 10x Summons Daily": [456, 457],
+      "NieR Day Bonus Summons": [49, 9000021, 9000046, 9000069, 9000091, 9000100, 9000104],
+      "NieR Replicant ver. 1.22 Crossover Summons": [8, 165],
+      "Paid Only: NieR Replicant ver.1.22 Crossover Multi-Step Summons": [515001, 560001],
+      "Re[in]carnation Appreciation Gala Up to 280 Free Summons Campaign": [528, 529, 530, 536, 531, 537, 538],
+      "Story Completion Countdown x10 Free per Day Summons": [600, 601, 602, 603, 604, 605, 609, 610],
+      "Subjugation Bonus Summons": [9000034, 9000060],
+      "The Sun and the Moon New Chapter Multi-Step Summons": [507001, 516001, 525001, 550001],
+      "Unacquired ★★★★ Character Guaranteed Summons": [410, 433],
+      "Water-Elemental Summons": [72, 87],
+      "Weekly Summons": [10004, 10005, 10006, 10007],
+      "Weekly Summons A": [10001, 10008, 10013, 10017, 10023, 10034, 10042, 10053, 10062, 10070, 10081, 10090, 10099],
+      "Weekly Summons B": [10002, 10009, 10014, 10018, 10024, 10035, 10043, 10054, 10063, 10071, 10082, 10091, 10100],
+      "Weekly Summons C": [10003, 10010, 10015, 10019, 10025, 10036, 10044, 10055, 10064, 10072, 10083, 10092, 10101],
+      "Weekly Summons D": [10011, 10020, 10026, 10037, 10045, 10056, 10065, 10073, 10084, 10093, 10102],
+      "Weekly Summons E": [10012, 10021, 10027, 10038, 10046, 10057, 10066, 10074, 10085, 10094, 10103],
+      "Weekly Summons F": [10022, 10028, 10039, 10047, 10058, 10067, 10075, 10086, 10095, 10104],
+      "Weekly Summons G": [10029, 10040, 10048, 10059, 10068, 10076, 10087, 10096, 10105],
+      "Weekly Summons H": [10030, 10041, 10049, 10060, 10069, 10077, 10088, 10097, 10106],
+      "Weekly Summons I": [10031, 10050, 10061, 10078, 10089, 10098],
+      "Weekly Summons J": [10032, 10051, 10079],
+      "Weekly Summons K": [10033, 10052, 10080],
+      "Wind-Elemental Summons": [73, 88]
+    },
+    "global": {
+      "Mama's Exciting Festival": [59, 9000068, 552001],
+      "NieR:Automata Crossover Summons Vol. 1": [45, 150],
+      "NieR:Automata Crossover Summons Vol. 2": [46, 151],
+      "Paid Only: New Year's Luck of the Draw Multi-Step Summons": [9000041, 540001, 608001]
+    },
+    "jp": {
+      "Bonus Summons": [80, 494],
+      "Mama's Exciting Festival": [59, 552001],
+      "NieR:Automata Crossover Summons Vol. 1": [45, 151],
+      "NieR:Automata Crossover Summons Vol. 2": [46, 150],
+      "Paid Only: New Year's Luck of the Draw Multi-Step Summons": [505001, 540001, 608001],
+      "The Sun and the Moon Release Countdown Summons Vol. 1": [9100095, 9000030],
+      "The Sun and the Moon Release Countdown Summons Vol. 2": [9100096, 9000031],
+      "The Sun and the Moon Release Countdown Summons Vol. 3": [9100097, 9000032],
+      "The Sun and the Moon Release Countdown Summons Vol. 4": [9100098, 9000033]
+    }
+  },
+  "bonus": {
+    "both": {
+      "Golden Week Challenge Quest": [400014, 400016, 400015, 400017],
+      "Mama's Challenge April Fool's Quest": [400013, 400045],
+      "New Chapter Enhancement Quests": [400020, 400027, 400036],
+      "Resurrected Crossover Commemoration Once per Day Quest Vol.2": [400048, 400049, 400050],
+      "Special Enhancement Quest": [400051, 400056]
+    },
+    "global": {
+      "Crossover Celebration Once Per Day Quest Vol.2": [400026, 400030, 400031, 400032],
+      "Crossover Commemoration Once Per Day Quest": [400018, 400019, 400025]
+    },
+    "jp": {
+      "Crossover Celebration Once Per Day Quest Vol.2": [400019, 400026, 400030, 400031, 400032],
+      "Crossover Commemoration Once Per Day Quest": [400018, 400025]
+    }
+  }
+}

@@ -90,9 +90,11 @@ class TestChoices(TestTables):
                     label = f"Run {number} · {start}"
                     assert card["runLabel"] == label
                     assert card["name"] == f"Record: {row['Record']} · {label}"
+                assert bool(card.get("earlier")) == (number < len(group))
+                assert (card["id"] in content.optional_ids("record")) == (number < len(group) or row["Selection"] == "optional")
 
     @pytest.mark.parametrize("marker", [32, 27])
-    def test_cage_500_and_its_exchange_are_opt_in_only_on_global(self, marker, monkeypatch):
+    def test_cage_500_is_a_jp_only_option_on_global_and_an_earlier_run_on_jp(self, marker, monkeypatch):
         monkeypatch.setattr(config, "NAMES_DIR", self.dir, raising=False)
         homes = [{"MomBannerId": marker, "DestinationDomainType": 1, "DestinationDomainId": 34, "BannerAssetName": "limited_34"}]
         (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(homes))
@@ -116,12 +118,13 @@ class TestChoices(TestTables):
         assert 500 in all_records
         for preset in ("Full", "Rec", "Rec_1"):
             args = lists(ap.arguments(preset, cfg))
-            assert (500 in args["--event-quests"]) == (6001 in args["--exchange-shops"]) == (marker == 27)
+            assert (500 in args["--event-quests"]) == (marker == 27 and preset != "Full")
+            assert (6001 in args["--exchange-shops"]) == (marker == 27)
             assert 510 in args["--event-quests"]
             assert {6008, 6020, 6064} <= args["--exchange-shops"]
             assert args == lists(content.arguments(content.normal(content.from_preset(preset, cfg), cfg), cfg))
         latest = [i for i in all_records if i < 1_000_000]
-        assert content.counts(content.everything(), cfg)["record"] == (len(latest) - (marker == 32), len(all_records))
+        assert content.counts(content.everything(), cfg)["record"] == (len(latest) - 1, len(all_records))
         entries = {r["id"]: r for r in content.catalogue(cfg, browse=True)["record"]}
         assert bool(entries[500].get("jpOnly")) == (marker == 32)
         if marker == 32:
@@ -141,7 +144,7 @@ class TestChoices(TestTables):
         chapters[0]["StartDatetime"] = 1613617200000
         path.write_text(json.dumps(chapters))
         saved = content.normal(choices, cfg)
-        assert saved["record"]["mode"] == ("choose" if marker == 32 else "all")
+        assert saved["record"]["mode"] == "choose"
         args = content.arguments(saved, cfg)
         assert "--latest-events" in args
         assert "--all-premium-shops" in args
@@ -284,6 +287,42 @@ class TestChoices(TestTables):
         choice = {"summons": {"mode": "choose", "ids": [539]}}
         assert content.server_choice(choice, CONFIG)["summons"]["open"] == [433]
         assert self.build(choice)["--banners"] == {539, *content.ids(CONFIG, "GACHA_EVENT")}
+
+    def test_earlier_runs_are_opt_in_before_and_after_the_first_deploy(self, monkeypatch):
+        monkeypatch.setattr(content, "_catalogue_marker", lambda: 32)
+        monkeypatch.setattr(content, "all_home_ids", lambda cfg: "470,539")
+        rows = [
+            {"MomBannerId": home, "DestinationDomainType": 1, "DestinationDomainId": gacha, "BannerAssetName": "limited_410"}
+            for home, gacha in [(470, 410), (539, 433)]
+        ]
+        (self.dir / "EntityMMomBannerTable.json").write_text(json.dumps(rows))
+        cfg = {
+            "GACHA_PREM_1": "470,539",
+            "GACHA_PREM_ALL": "470,539",
+            "EVENTS_REC_1": "542,572,587",
+            "EVENTS_REC_ALL": "542,572,587",
+            "EVENTS_BONUS_1": "400020,400027,400036",
+            "EVENTS_BONUS_ALL": "400020,400027,400036",
+        }
+        defaults = content.everything()
+        assert content.counts(defaults, cfg)["summons"] == (1, 2)
+        assert lists(content.arguments(content.normal(defaults, cfg), cfg))["--banners"] == {539}
+        server = {"homes": [410, 433], "summons": [{"id": i, "asset": f"limited_{i}"} for i in (10001, 10099)]}
+        (self.save / content.LIST_FILE).write_text(json.dumps(server))
+        expected = {"record": (1, 4), "bonus": (1, 3), "summons": (2, 4), "variation": (0, 0)}
+        assert content.counts(defaults, cfg) == expected
+        args = lists(content.arguments(content.normal(defaults, cfg), cfg))
+        assert args["--banners"] == {539}
+        assert args["--event-quests"] & {542, 572, 587, 400020, 400027, 400036} == {587, 400036}
+
+        manual = content.everything()
+        for family in ("record", "bonus", "summons"):
+            manual[family] = {"mode": "choose", "ids": sorted(content.keys(cfg, family))}
+        assert content.saved_choices(manual, cfg) == manual
+        args = lists(content.arguments(content.normal(manual, cfg), cfg))
+        assert args["--banners"] == {470, 539}
+        assert {542, 572, 587, 400020, 400027, 400036} <= args["--event-quests"]
+        assert content.server_choice(manual, cfg)["summons"] == {"mode": "choose", "open": [410, 433, 10001, 10099]}
 
     def test_jp_stock_uses_the_summon_home_and_keeps_exchanges_aligned(self, monkeypatch):
         rows = [
@@ -811,7 +850,8 @@ class TestSummonTiles(TestTables):
         cards = content.catalogue(CONFIG, browse=True)["summons"]
         weekly = [r for r in cards if r["name"].startswith("Weekly Summons A")]
         assert [r["runLabel"] for r in weekly] == ["Run 2 · 1 Mar 2022", "Run 1 · 31 Dec 2021"]
-        assert all("earlier" not in r for r in weekly)
+        # Both real IDs precede later weekly summons missing from this partial list.
+        assert all(r["earlier"] for r in weekly)
         assert weekly[1]["start"] == 1641002400000
         undated = next(r for r in cards if r["id"] == content.SUMMON_KEY + 9001)
         assert not {"dateLabel", "runLabel", "start"}.intersection(undated)

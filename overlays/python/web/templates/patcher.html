@@ -338,7 +338,7 @@
   const mode = {}, chosen = {}, filter = {};
   for (const k of FAMILIES) { mode[k] = D.choices[k].mode; chosen[k] = new Set(D.choices[k].ids); }
   const shops = {...D.choices.shops};
-  // Choose… starts from what is open: All ticks every item, None none.
+  // Choose starts with the latest regional runs, leaving optional entries off.
   const ordinary = r => !r.japanese && !r.jpOnly && !r.jpBonus && !r.earlier;
   const startChoosing = k => { if (mode[k] === "all") chosen[k] = new Set(D.catalogue[k].filter(ordinary).map(r => r.id)); if (mode[k] === "none") chosen[k] = new Set(); };
   const total = k => D.catalogue[k].length;
@@ -350,7 +350,7 @@
   const paired = D.catalogue.summons.filter(r => r.japanese && records.has(r.record));
   const addedRecords = new Set();
   function pairRecord(id, on) {
-    if (!records.has(id) || mode.record === "all") return false;
+    if (!records.has(id) || (mode.record === "all" && ordinary(records.get(id)))) return false;
     if (on) {
       if (mode.record === "choose" && chosen.record.has(id)) return false;
       startChoosing("record");
@@ -438,7 +438,7 @@
       links.replaceChildren();
       for (const r of paired) {
         if (!chosen.summons.has(r.id)) continue;
-        const open = mode.record === "all" || (mode.record === "choose" && chosen.record.has(r.record));
+        const open = (mode.record === "all" && ordinary(records.get(r.record))) || (mode.record === "choose" && chosen.record.has(r.record));
         const status = open ? (shops.record ? MSG.exchangeOpen : MSG.exchangeClosed) : MSG.eventClosed;
         links.append(el("p", "note", r.name.slice(MSG.jpOnly.length + 3) + " → " + records.get(r.record).name + " · " + status));
       }

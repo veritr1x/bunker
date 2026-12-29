@@ -73,6 +73,7 @@ with tempfile.TemporaryDirectory(prefix="content-names-") as work_dir:
 
     cfg = patcher.get_config()
     catalogue = content.catalogue(cfg, browse=True)
+    defaults = content.counts(content.everything(), cfg)
     for family, entries in catalogue.items():
         assert entries and len({r["id"] for r in entries}) == len(entries), family
         assert len({r["name"] for r in entries}) == len(entries), family
@@ -80,6 +81,16 @@ with tempfile.TemporaryDirectory(prefix="content-names-") as work_dir:
         assert all(r.get("dateLabel") or r.get("runLabel") for r in entries if r.get("start")), family
         print(f"{family}: {len(entries)} unique labels, {len(missing)} undated")
         if original.is_file():
+            # Recompute the expected defaults independently from the complete
+            # dated titles. A separate volume or simultaneous quest is a one-off.
+            groups = defaultdict(list)
+            for r in entries:
+                if r.get("runLabel", "").startswith("Run "):
+                    groups[r["name"].removesuffix(" · " + r["runLabel"])].append(r)
+            earlier = {row["id"] for group in groups.values() for row in sorted(group, key=lambda r: r["start"])[:-1]}
+            assert earlier == {r["id"] for r in entries if r.get("earlier")}, family
+            optional = {r["id"] for r in entries if r.get("japanese") or r.get("jpOnly") or r.get("jpBonus")}
+            assert defaults[family] == (len(entries) - len(earlier | optional), len(entries)), family
             # The three New Year's Grab Bags have a cutoff but no opening date.
             assert all(family == "summons" and summon_id(r) in {9100125, 9100126, 9100127} for r in missing), missing
     tiles = catalogue["summons"]

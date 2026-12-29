@@ -186,14 +186,47 @@ func TestContentChooseOpensOnlyTheChosenSummons(t *testing.T) {
 	}
 }
 
-// All, no choice (a preset, the calendar) and game data Content did not make
+func TestContentAllKeepsOlderSummonsSelectable(t *testing.T) {
+	entries, file, dataIds, bannered := contentCatalog(t)
+	for id, asset := range map[int32]string{10094: "limited_10094", 10107: "limited_10094", 410: "limited_410", 433: "limited_410"} {
+		entries = append(entries, store.GachaCatalogEntry{GachaId: id, GachaLabelType: model.GachaLabelPremium,
+			BannerAssetName: asset, StartDatetime: alwaysOpenStart, EndDatetime: alwaysOpenEnd})
+	}
+	dir := withContent(t, `{"summons":{"mode":"all"}}`)
+	withBanners(t, bannered, true)
+	entries = applyContent(entries, file, dataIds, false, contentNow)
+	open := openPremium(entries, contentNow)
+	if open[10001] || open[59] || !open[123] || open[10094] || open[10107] || open[410] || !open[433] {
+		t.Fatal("default must close earlier runs and their aliases while keeping the distinct latest run")
+	}
+	var list struct{ Summons []summonListItem }
+	raw, err := os.ReadFile(filepath.Join(dir, summonListFileName))
+	if err != nil || json.Unmarshal(raw, &list) != nil {
+		t.Fatal("missing summon list")
+	}
+	listed := map[int32]bool{}
+	for _, item := range list.Summons {
+		listed[item.Id] = true
+	}
+	if !listed[10001] || !listed[59] {
+		t.Fatal("older runs missing from picker")
+	}
+	var choice contentChoice
+	choice.Summons.Mode, choice.Summons.Open = "choose", []int32{10001, 59}
+	entries = applyContentSummons(entries, beyondHomeBanners(entries, dataIds, bannered), choice, false, contentNow)
+	if open = openPremium(entries, contentNow); !open[10001] || !open[59] || open[123] {
+		t.Fatal("explicit earlier runs did not reopen")
+	}
+}
+
+// No choice (a preset, the calendar) and game data Content did not make
 // leave the summons as they are.
 func TestContentLeavesTheSummonsWithoutItsChoice(t *testing.T) {
 	for name, c := range map[string]struct {
 		choice  string
 		patched bool
 	}{
-		"all":          {`{"summons": {"mode": "all", "open": []}}`, true},
+		"pristine all": {`{"summons": {"mode": "all", "open": []}}`, false},
 		"no choice":    {"", true},
 		"another data": {`{"summons": {"mode": "none", "open": []}}`, false},
 	} {

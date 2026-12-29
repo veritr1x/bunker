@@ -7,11 +7,22 @@
 +                        help="Use the final regional Record and Variation runs, including all their ticket tiers")
      parser.add_argument("--all-premium-shops", action="store_true",
                          help="Open the regional premium catalogue after the preferred shop IDs")
-@@ -1171,4 +1173,5 @@
+@@ -1169,6 +1171,8 @@
+     defaults = BUILDER_DEFAULTS.get(hashlib.sha256(encrypted).hexdigest())
+-    if defaults and all(getattr(args, key) is None for key in defaults):
++    fresh = defaults and all(getattr(args, key) is None for key in defaults)
++    if fresh:
          vars(args).update(defaults)
          args.all_premium_shops = True
 +        args.latest_events = True
      print(f"  Encrypted size: {len(encrypted)} bytes")
+ 
+@@ -1190,4 +1194,6 @@
+     print(f"  {len(toc)} tables, data blob: {len(data_blob)} bytes")
++    if fresh:
++        latest_defaults(args, toc, data_blob)
+ 
+     print(f"\nPatching EndDatetime fields (target: {TARGET_END_DT.isoformat()})...")
  
 @@ -1626,4 +1629,7 @@
                  print(f"    WARNING: rule(s) matched nothing: {', '.join(fmt(r) for r in missing)}")

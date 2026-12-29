@@ -138,6 +138,32 @@ def write_filter_origins(path):
     path.write_text(json.dumps(regions, sort_keys=True, separators=(",", ":")), encoding="ascii")
 
 
+def earlier_runs():
+    """Stable IDs for the picker, first-install patcher and server, before any names are extracted."""
+    # Summon destination IDs and Bonus chapter IDs in regional release order.
+    # Paid twins, simultaneous variants and distinct volumes have separate series.
+    series = json.loads((ROOT / "scripts/content_runs.json").read_bytes())
+    with (ROOT / "docs/record-exchanges.csv").open(encoding="utf-8", newline="") as stream:
+        records = list(csv.DictReader(stream))
+    result = {}
+    for region in ("global", "jp"):
+        titles = {}
+        for row in records:
+            if row["Region"] == region and row["Selection"] == "default":
+                titles.setdefault(row["Record"], []).append((row["Start"], int(row["Chapter"])))
+        # The compact master already keeps only the final edition per chapter
+        # for Records and Variations. Some Records also changed chapters.
+        chapters = {chapter for runs in titles.values() for _, chapter in runs}
+        result[region] = {"record": sorted(chapters - {max(runs)[1] for runs in titles.values()})}
+        for family, groups in series.items():
+            runs = [*groups["both"].values(), *groups[region].values()]
+            ids = [i for group in runs for i in group]
+            if len(ids) != len(set(ids)) or any(len(group) < 2 for group in runs):
+                raise ValueError(f"Invalid {region} {family} runs")
+            result[region][family] = sorted(i for group in runs for i in group[:-1])
+    return result
+
+
 def bundle_event_tables(python):
     """Bundle the same quest and prize transforms for offline, browser and Pod Programs builds."""
     app = ROOT / "app"
@@ -159,7 +185,9 @@ def bundle_event_tables(python):
     before, guard, after = target.read_text(encoding="utf-8").partition('if __name__ == "__main__":')
     if not guard:
         raise RuntimeError("Missing standalone patcher entry point")
-    data = f"def _event_data():\n    return {schemas!r}, {records!r}, {tiers!r}, {catalog!r}\n\n\n"
+    earlier = earlier_runs()
+    (python.parent / "server/internal/masterdata/earlier_runs.json").write_text(json.dumps(earlier), encoding="ascii")
+    data = f"EARLIER_RUNS = {earlier!r}\n\n\ndef _event_data():\n    return {schemas!r}, {records!r}, {tiers!r}, {catalog!r}\n\n\n"
     target.write_text(before + source + "\n\n" + data + guard + after, encoding="utf-8", newline="\n")
 
 

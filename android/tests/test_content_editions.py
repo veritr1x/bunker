@@ -41,8 +41,12 @@ def test_content_runs_and_history(region, mode, tmp_path, monkeypatch):
     rebuilt_runs = [run for run in runs if run.banner in rebuilt]
     assert sorted(r.banner for r in rebuilt_runs) == ([518, 518, 529, 533] if region == "jp" else [])
     default = content.counts(content.everything(), cfg)
-    assert default["record"] == ((52, 83) if region == "global" else (53, 89))
+    assert default["record"] == (45, 83 if region == "global" else 89)
     assert default["variation"] == (32, 35)
+    assert default["bonus"] == (36 if region == "global" else 47, 61)
+    earlier_chapters = {512, 522, 542, 549, 556, 572, 573}
+    if region == "jp":
+        earlier_chapters.add(500)
     for family in ("record", "variation"):
         cards = {r["id"]: r for r in catalogue[family]}
         assert len(cards) == len(catalogue[family])
@@ -55,7 +59,7 @@ def test_content_runs_and_history(region, mode, tmp_path, monkeypatch):
             assert bool(card.get("dateLabel")) == (run.display_number is None)
             assert card["start"] == run.start
             assert card["ref"] == f"/schedule/event/{run.key}"
-            assert bool(card.get("earlier")) == (run.number < run.total)
+            assert bool(card.get("earlier")) == (run.number < run.total or run.chapter in earlier_chapters)
             (detail,) = card["editions"]
             if run.banner in rebuilt:
                 assert card["art"] == detail["art"] == f"ui/quest/ja/banner/event_banner_{run.banner}.assetbundle"
@@ -74,7 +78,7 @@ def test_content_runs_and_history(region, mode, tmp_path, monkeypatch):
             return run.key in (501, 508, 510, 300, 317)
         if mode == "mixed":
             return run.key in (1000510, 510, 2000502, 1000317, 317, 1000300, 301, 500)
-        return run.number == run.total and not run.optional
+        return run.number == run.total and not run.optional and run.chapter not in earlier_chapters
 
     expected = [r for r in runs if include(r)]
     choices = content.everything() if mode == "everything" else content.story_only()

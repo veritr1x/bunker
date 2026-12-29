@@ -79,6 +79,11 @@ still works independently.
   when known. Repeated titles show a run number in regional release order,
   even when a Record changes chapters. Quests or summons that opened
   together use their quest IDs or group names to tell them apart.
+  **Everything open** opens the latest run of each title in your region.
+  In **Custom banners**, check any older run to play it alongside the
+  latest one, or uncheck the latest to play just the older run.
+  **Open shown** leaves earlier runs and JP-only options off unless you
+  selected them individually.
   Review the changes before applying them. Importing a save keeps the
   receiving device's calendar, speed and custom choices.
   Start calendar activates the schedule. An active

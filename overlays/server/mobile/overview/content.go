@@ -217,6 +217,26 @@ func (c *catalog) contentCount(data, tools string, p patch) (count, map[int]bool
 		delete(groups[1], 500)
 	}
 	extra := c.supplementSelection(data, groups[0], selections[0])
+	// The default omits earlier runs, including supplementary summons.
+	// Keep every ID available for explicit selections and legacy splits.
+	earlier := masterdata.EarlierContent(!c.globalContent())
+	if selections[0].Mode == "" || selections[0].Mode == "all" {
+		for _, b := range c.banners {
+			if b.DestinationDomainType == 1 && earlier.EarlierSummon(b.DestinationDomainId) {
+				delete(groups[0], int(b.MomBannerId))
+			}
+		}
+		for _, id := range earlier.Summons {
+			delete(groups[0], 100000000+int(id))
+		}
+	}
+	for family, ids := range map[int][]int32{1: earlier.Record, 3: earlier.Bonus} {
+		if selections[family].Mode == "" || selections[family].Mode == "all" {
+			for _, id := range ids {
+				delete(groups[family], int(id))
+			}
+		}
+	}
 	var result count
 	homes := map[int]bool{}
 	first := ""

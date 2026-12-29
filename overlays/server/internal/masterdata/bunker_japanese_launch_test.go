@@ -33,6 +33,20 @@ func TestJapaneseLaunchSummons(t *testing.T) {
 		e.GachaLabelType != model.GachaLabelPremium || e.MedalConsumableItemId != 0 || e.CeilingCount != 0 || len(e.PricePhases) == 0 {
 		t.Fatalf("summon 8: %+v", e)
 	}
+	// A default build expires older runs. They must remain available for
+	// manual selection without making an expired placeholder selectable.
+	closed := []EntityMMomBanner{
+		banner(6, 8, "limited_08", start, patcherExpiry),
+		banner(20, 31, "limited_31", start, patcherExpiry),
+		banner(12, 22, "limited_22", start, patcherExpiry),
+		banner(3, 11, "limited_11", start, patcherExpiry),
+		banner(18, 30, "limited_30", start, patcherExpiry),
+	}
+	listed := japaneseLaunchSummons(nil, closed, terms, 0)
+	if len(listed) != 2 || listed[0].GachaId != 8 || listed[1].GachaId != 31 ||
+		listed[0].EndDatetime != patcherExpiry || listed[1].EndDatetime != patcherExpiry {
+		t.Fatalf("closed JP homes: %+v", listed)
+	}
 	// In a calendar loop the banners' dates are moved, the terms' are not.
 	const offset = 300 * 7 * 24 * 3600000
 	for i := range banners {

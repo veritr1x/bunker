@@ -493,6 +493,23 @@ func applyContent(entries []store.GachaCatalogEntry, file summonRulesFile, dataI
 	}
 	if choice.limits() {
 		entries = applyContentSummons(entries, governed, choice, calendarOn, now)
+	} else if !calendarOn && choice.Summons.Mode == "all" {
+		// Publish every choice above, then close the older runs. A home
+		// banner can share its art with a separately playable rerun.
+		earlier := EarlierContent(isJapaneseMaster())
+		closed := map[string]bool{}
+		for _, e := range entries {
+			if e.GachaLabelType == model.GachaLabelPremium && earlier.EarlierSummon(e.GachaId) && e.BannerAssetName != "" {
+				closed[SummonRunKey(e.GachaId, e.BannerAssetName)] = true
+			}
+		}
+		for i := range entries {
+			e := &entries[i]
+			// A later alias can otherwise take the place of a hidden weekly banner.
+			if e.GachaLabelType == model.GachaLabelPremium && (earlier.EarlierSummon(e.GachaId) || closed[SummonRunKey(e.GachaId, e.BannerAssetName)]) {
+				e.EndDatetime = patcherExpiry
+			}
+		}
 	}
 	if !calendarOn {
 		selectJapanese(entries, file.Japanese, choice, false)

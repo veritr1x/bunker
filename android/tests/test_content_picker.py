@@ -132,7 +132,14 @@ def content_picker_templates():
             row(12, "Weekly Summons A · Run 2 · 31 Dec 2021"), runLabel="Run 2 · 31 Dec 2021", start=1641002400000, localStart=1640973600000
         )
     )
+    catalogue["summons"].append(dict(row(13, "Weekly Summons A · Run 1 · 24 Dec 2021"), earlier=True, runLabel="Run 1 · 24 Dec 2021"))
     catalogue["bonus"][0]["dateLabel"] = "17 Feb 2022"
+    catalogue["bonus"].extend(
+        [
+            dict(row(400020, "Enhancement Quests · Run 1", False), earlier=True, runLabel="Run 1"),
+            dict(row(400036, "Enhancement Quests · Run 3", False), runLabel="Run 3"),
+        ]
+    )
     catalogue["bonus"].append(dict(row(400010, "Countdown Quest", False), jpBonus=True))
     catalogue["record"] = [
         dict(
@@ -348,6 +355,21 @@ class TestContentPicker:
         assert card.is_visible()
         page.locator(".co-browse-head .p-tab").nth(3).click()
         assert page.locator('.co-entry[data-entry="22"] .co-note').inner_text() == "17 Feb 2022"
+
+    @pytest.mark.parametrize(("tab", "older", "latest"), [(0, 13, 12), (1, 1000510, 510), (2, 1000317, 317), (3, 400020, 400036)])
+    def test_only_latest_runs_open_by_default_and_older_runs_stay_selectable(self, picker, tab, older, latest):
+        page = picker.open(bonus=True)
+        tabs = page.locator(".co-browse-head .p-tab")
+        tabs.nth(tab).click()
+        old = page.locator(f'.co-entry[data-run="{older}"] input')
+        new = page.locator(f'.co-entry[data-run="{latest}"] input')
+        assert new.is_checked() and not old.is_checked()
+        old.check()
+        assert new.is_checked() and old.is_checked()
+        new.uncheck()
+        tabs.nth((tab + 1) % 4).click()
+        tabs.nth(tab).click()
+        assert old.is_checked() and not new.is_checked()
 
     def test_global_record_open_all_excludes_the_japanese_cage(self, picker):
         page = picker.open(bonus=True)

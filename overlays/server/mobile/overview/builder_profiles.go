@@ -1,5 +1,7 @@
 package overview
 
+import "maps"
+
 var builderProfiles = map[string]builderProfile{
 	"9045d023113d7ba9d1430c9875c9f03714b21d5a231abcb59f1218b7024eea26": {
 		homes: map[int]bool{4: true, 5: true, 12: true, 32: true, 35: true, 39: true, 40: true, 41: true, 45: true, 49: true, 56: true, 57: true, 61: true, 84: true, 87: true, 103: true, 110: true, 114: true, 126: true, 134: true, 145: true, 155: true, 165: true, 187: true, 192: true, 204: true, 224: true, 226: true, 239: true, 240: true, 244: true, 249: true, 250: true, 257: true, 275: true, 286: true, 287: true, 288: true, 289: true, 296: true, 297: true, 306: true, 310: true, 323: true, 330: true, 340: true, 343: true, 352: true, 355: true, 358: true, 365: true, 375: true, 384: true, 393: true, 399: true, 402: true, 403: true, 409: true, 420: true, 426: true, 427: true, 437: true, 444: true, 445: true, 451: true, 454: true, 460: true, 466: true, 470: true, 475: true, 477: true, 490: true, 495: true, 503: true, 504: true, 508: true, 516: true, 519: true, 520: true, 523: true, 526: true, 533: true, 538: true, 539: true, 540: true, 541: true, 542: true, 545: true, 550: true, 553: true, 556: true, 558: true, 563: true, 564: true, 570: true, 571: true, 577: true, 582: true, 585: true, 589: true, 592: true, 596: true, 600: true, 606: true, 608: true, 615: true, 622: true, 623: true, 625: true, 628: true, 634: true, 640: true, 642: true, 647: true, 648: true, 652: true, 658: true, 661: true, 663: true, 672: true, 676: true, 680: true, 681: true, 685: true, 693: true, 694: true, 695: true, 701: true, 704: true, 705: true, 707: true, 710: true, 716: true, 718: true, 719: true, 720: true, 724: true, 732: true, 734: true, 739: true, 740: true, 750: true, 752: true, 756: true, 758: true, 762: true, 764: true, 768: true, 769: true, 770: true, 774: true, 775: true, 779: true, 783: true, 784: true, 786: true, 787: true, 788: true, 793: true, 794: true, 796: true, 799: true, 803: true, 812: true, 813: true, 814: true, 815: true, 816: true, 817: true, 818: true, 819: true, 820: true, 821: true, 822: true, 827: true, 838: true, 846: true, 848: true, 853: true, 855: true, 860: true, 861: true, 865: true, 869: true, 870: true, 881: true, 884: true, 888: true, 895: true, 898: true, 9003: true, 91005: true, 91007: true, 91025: true, 91028: true, 91042: true},
@@ -50,4 +52,23 @@ func init() {
 	jp.fallback = "limited_12"
 	builderProfiles["7f8bcf0b71c840f43a624bb573a974e98f2852673cc4daaf4862a9560303a15d"] = jp
 	builderSelections["7f8bcf0b71c840f43a624bb573a974e98f2852673cc4daaf4862a9560303a15d"] = builderSelections["00f00bd0f119d0c91ce7c9b34a57856f16b68912ead0f7b864e566623b0bbce8"]
+
+	// First launch precedes catalogue extraction. Preserve the previous
+	// builder profiles and remove only the superseded regional home IDs.
+	latest := func(previous, digest string, summons, events int, earlier ...int) {
+		profile := builderProfiles[previous]
+		profile.homes = maps.Clone(profile.homes)
+		for _, home := range earlier {
+			delete(profile.homes, home)
+		}
+		profile.summons, profile.events = summons, events
+		builderProfiles[digest] = profile
+		builderSelections[digest] = builderSelections[previous]
+	}
+	latest("1ab6a7373aa55931bd12c4abdfc99fbe253b74ae26e048a31ce6fd08e70fb10b",
+		"7d3b97d617b94c4c05f1c1a439f7b9b5ab83bbc3d628f3b1b495b55797ccc506",
+		402, 113, 4, 5, 39, 57, 61, 240, 250, 340, 352, 403, 470, 477, 519, 91042)
+	latest("7f8bcf0b71c840f43a624bb573a974e98f2852673cc4daaf4862a9560303a15d",
+		"0cc7257b0ce22238766fa12ffc565cc66c50ed3c841eeb4b1f1de0f86368337d",
+		429, 124, 6, 20, 52, 53, 88, 240, 250, 340, 352, 403, 470, 519, 578)
 }

@@ -2756,7 +2756,7 @@
   "pods.patcher.no_match": "Nothing matches. Names are the game's own: try a word from the banner.",
   "pods.patcher.no_tables": "Master data has no tables",
   "pods.patcher.not_object": "Configuration must be a JSON object",
-  "pods.patcher.open_all_info": "Open all available summons and events with their medal shops.",
+  "pods.patcher.open_all_info": "Open the latest run of each summon and event with its medal shop. Select older runs in Custom banners.",
   "pods.patcher.open_count": "{n} / {total} open",
   "pods.patcher.open_now": "Open now",
   "pods.patcher.original": "Original",

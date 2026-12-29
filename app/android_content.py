@@ -38,7 +38,7 @@ from archive.schedule import FOREVER, MEDAL_ITEMS, SHARED_MEDALS, day, event_tit
 from archive.words import said
 from bunker_text import t
 from lunar_base.web import config
-from patcher.patch_masterdata import COPY_STEP, TARGET_END_MS, parse_id_list
+from patcher.patch_masterdata import COPY_STEP, EARLIER_RUNS, TARGET_END_MS, parse_id_list
 from tools import extract_names
 
 # (family, configuration prefix, number of sets)
@@ -137,18 +137,37 @@ def optional_bonus():
     }
 
 
-def optional_ids(family):
-    """Entries that require a deliberate selection, even when all ordinary entries are open."""
+def earlier_ids(family):
+    """Picker keys superseded by a later regional release, even before the first Deploy."""
+    region = {27: "jp", 32: "global"}.get(_catalogue_marker())
+    earlier = set(EARLIER_RUNS.get(region, {}).get(family, ()))
+    if family == "summons":
+        # The server can list a summon as a home or a supplementary entry.
+        homes = {
+            row["MomBannerId"]
+            for row in _table("MomBanner")
+            if row.get("DestinationDomainType") == GACHA_DOMAIN and row.get("DestinationDomainId") in earlier
+        }
+        return homes | {SUMMON_KEY + gacha for gacha in earlier}
+    if family in ("record", "variation"):
+        earlier.update(run.key for runs in regional_editions().values() for run in runs[:-1] if bool(run.shop) == (family == "record"))
+    return earlier
+
+
+def regional_options(family):
+    """Regional extras outside the default catalogue, independent of reruns."""
     if family == "summons":
         return set(japanese_campaigns())
-    if family in ("record", "variation"):
-        return {
-            r.key
-            for runs in regional_editions().values()
-            for r in runs
-            if bool(r.shop) == (family == "record") and (r.optional or r.number < r.total)
-        }
-    return optional_bonus() if family == "bonus" else set()
+    if family == "record":
+        return optional_records()
+    if family == "bonus":
+        return optional_bonus()
+    return set()
+
+
+def optional_ids(family):
+    """Entries that require a deliberate selection, even when all ordinary entries are open."""
+    return earlier_ids(family) | regional_options(family)
 
 
 def record_preset(cfg, suffix):
@@ -392,7 +411,7 @@ def publish(choices, cfg):
 
 
 def everything():
-    """Return choices that open everything and both shops."""
+    """Open each title's latest regular run and both shop types."""
     return {**{f: {"mode": "all", "ids": []} for f, _, _ in FAMILIES}, "shops": {"summons": True, "record": True}}
 
 
@@ -437,8 +456,7 @@ def normal(choices, cfg):
         )
         if mode == "choose" and not chosen:
             mode = "none"
-        # "Everything" never opts into a JP-only entry. Selecting all
-        # ordinary entries can still be stored as All, even after this upgrade.
+        # A manually selected earlier run or JP-only entry must survive saving.
         optional = optional_ids(family)
         if (
             mode == "choose"
@@ -489,7 +507,8 @@ def from_preset(preset, cfg):
             choices[f] = {"mode": "all", "ids": []}
     elif family in names:
         key = names[family]
-        excluded = optional_ids(key)
+        # Legacy split presets explicitly selected all runs in their slots.
+        excluded = regional_options(key)
         choices[key] = (
             {"mode": "choose", "ids": [i for i, n, _ in members(cfg, key) if n == int(index) and i not in excluded]}
             if index
@@ -519,11 +538,11 @@ def counts(choices, cfg):
     out = {}
     for family, _, _ in FAMILIES:
         listed = keys(cfg, family)
-        total = len(listed if listed is not None else members(cfg, family))
+        if listed is None:
+            listed = [item for item, _, _ in home_summons(cfg)]
+        total = len(listed)
         mode = choices[family]["mode"]
-        default = total
-        if listed is not None:
-            default -= len(set(listed).intersection(optional_ids(family)))
+        default = total - len(set(listed).intersection(optional_ids(family)))
         out[family] = (default if mode == "all" else 0 if mode == "none" else len(choices[family]["ids"]), total)
     return out
 
@@ -537,13 +556,18 @@ def arguments(choices, cfg):
     listed = lambda numbers: ", ".join(str(n) for n in numbers)
     events = get("EVENTS_MAIN")
     record_events, record_shops = record_preset(cfg, "ALL")
+    # Keep the preset display order, even for a hand-edited configuration.
+    records = parse_id_list(record_events)
+    old_records, old_bonus = earlier_ids("record"), optional_ids("bonus")
+    default_records = [i for i in records if i not in old_records]
+    default_bonus = [i for i in ids(cfg, "EVENTS_BONUS_ALL") if i not in old_bonus]
     for family, prefix, _ in FAMILIES[1:]:
         mode = choices[family]["mode"]
         if mode == "all":
             if family == "record":
-                events = join(events, record_events)
-            elif family == "bonus" and (optional := optional_bonus()):
-                events = join(events, listed(i for i in ids(cfg, prefix + "_ALL") if i not in optional))
+                events = join(events, listed(default_records))
+            elif family == "bonus":
+                events = join(events, listed(default_bonus))
             else:
                 events = join(events, get(prefix + "_ALL"))
         elif mode == "choose":
@@ -555,21 +579,20 @@ def arguments(choices, cfg):
             events = join(events, listed(selected))
     summons = choices["summons"]["mode"]
     homes = [i for i in choices["summons"]["ids"] if i < SUMMON_KEY]  # the others are the server's (publish)
-    # Adding a JP only summon to Everything must also keep the extra
-    # medal exchanges and the original preset order, including reruns.
+    # Keep the preset order and extra exchanges when opting into additional runs.
+    optional = optional_ids("summons")
     full = summons == "all"
     if summons == "choose":
         selected = set(choices["summons"]["ids"])
-        optional = set(japanese_campaigns())
         known = keys(cfg, "summons") if selected & optional else None
         if known is not None and set(known) - optional <= selected:
             full = True
             homes = [i for i in homes if i in optional]
-    banners = join(
-        all_home_ids(cfg) if full else listed(homes) if summons == "choose" else "",
-        get("GACHA_EVENT"),
-        listed(homes) if full and summons == "choose" else "",
-    )
+    if full:
+        standard = [i for i in parse_id_list(all_home_ids(cfg)) if i not in optional]
+        banners = join(listed(standard), get("GACHA_EVENT"), listed(homes))
+    else:
+        banners = join(listed(homes), get("GACHA_EVENT"))
     shops = join(get("SHOPS_MAIN"), get("SHOPS_EXTRA"), listed(earlier_main_shops(cfg)))
     if choices["shops"]["summons"] and summons != "none":
         if full:
@@ -586,22 +609,20 @@ def arguments(choices, cfg):
     # Keep the full regional selection when adding optional JP entries.
     # A manually edited premium list remains an explicit selection.
     bonus = choices["bonus"]
-    all_bonus = bonus["mode"] == "all" or (
-        bonus["mode"] == "choose" and set(ids(cfg, "EVENTS_BONUS_ALL")) - optional_bonus() <= set(bonus["ids"])
-    )
+    all_bonus = bonus["mode"] == "all" or (bonus["mode"] == "choose" and set(default_bonus) <= set(bonus["ids"]))
     open_all = (
         full
         and all_bonus
         and all(choices["shops"].values())
-        and (record == "all" or (record == "choose" and set(parse_id_list(record_events)) <= set(choices["record"]["ids"])))
+        and (record == "all" or (record == "choose" and set(default_records) <= set(choices["record"]["ids"])))
         and choices["variation"]["mode"] == "all"
     )
     if choices["shops"]["record"] and record != "none":
-        chapters = parse_id_list(record_events) if record == "all" else choices["record"]["ids"]
+        chapters = default_records if record == "all" else choices["record"]["ids"]
         if open_all and not earlier:
             # Retain the builder's order and legacy exchanges for saved medals.
             current = record_shops if record == "all" else listed(paired_shops(cfg, "record", "SHOPS_EVENT", chapters))
-            shops = join(shops, current, listed(record_exchanges(chapters)))
+            shops = join(shops, current, listed(record_exchanges(records if record == "all" else chapters)))
         else:
             exchanges = {r.key: r.shop for runs in regional_editions().values() for r in runs if r.shop}
             shops = join(
@@ -872,8 +893,6 @@ def _edition_tile(row, run, item_names, jp):
         ]
     tile = dict(row, id=run.key, chapter=run.chapter, ref=f"/schedule/event/{run.key}", art=art, editions=[detail])
     _label(tile, run.start, jp or run.optional, number=run.display_number)
-    if run.total > 1:
-        tile["earlier"] = run.number < run.total
     return tile
 
 
@@ -1035,6 +1054,11 @@ def catalogue(cfg, *, browse=False):
             start = JP_BONUS_STARTS.get(item)
         bonuses[item] = item, start
     _label_releases(out["bonus"], bonuses, jp)
+    for family, tiles in out.items():
+        earlier = earlier_ids(family)
+        for tile in tiles:
+            if tile["id"] in earlier:
+                tile["earlier"] = True
     if browse:
         import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content
 

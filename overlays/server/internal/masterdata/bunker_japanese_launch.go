@@ -138,12 +138,17 @@ func japaneseLaunchSummons(entries []store.GachaCatalogEntry, banners []EntityMM
 	}
 	banners = append([]EntityMMomBanner(nil), banners...)
 	sort.SliceStable(banners, func(i, j int) bool { return banners[i].StartDatetime < banners[j].StartDatetime })
+	// Keep a closed pre-medal home in the picker with its expired end.
+	// Exclude placeholders and homes 3 and 18, already selectable through
+	// regional summons 9100005 and 9100030 when the calendar is off.
+	preMedal := map[int32]int32{6: 8, 20: 31, 27: 34, 35: 36, 38: 38, 62: 40}
 	added := 0
 	for _, b := range banners {
 		id := b.DestinationDomainId
+		closed := offset == 0 && b.EndDatetime == patcherExpiry && id > 0 && preMedal[b.MomBannerId] == id
 		if b.DestinationDomainType != model.MomBannerDomainGacha || have[id] ||
 			!strings.HasPrefix(b.BannerAssetName, model.BannerPrefixLimited) ||
-			b.EndDatetime <= b.StartDatetime || b.StartDatetime >= parkedBannerStart || !termStarts[b.StartDatetime-offset] {
+			(!closed && b.EndDatetime <= b.StartDatetime) || b.StartDatetime >= parkedBannerStart || !termStarts[b.StartDatetime-offset] {
 			continue
 		}
 		have[id] = true

@@ -24,7 +24,7 @@ For example, the last three Happy Home runs share banner 555. Each has its own m
 
 Global masters `20210730022731` and `20210805185120` park chapter 500 in January 2099. The dates are placeholders. The JP master `20210219115132` dates its live run, and the JP shop and quest tables agree on the three currencies. Global's optional entry uses those JP dates. The first Global recording shows the single medal and the same end date as the Global chapter row.
 
-Fresh builds and Everything Open keep the latest regional run of each chapter. Global Cage opens chapter 510 with banner 559, shop 6064 and medals 149–151. Earlier exchanges stay available for saved medals. Chapter 500 and shop 6001 require an explicit selection on Global. JP includes both chapters.
+Fresh builds and Everything open keep the latest regional run of each title. Both regions open 45 Records by default. Happy Home opens only Run 4, chapter 587. Global Cage opens chapter 510 with banner 559, shop 6064 and medals 149–151. Earlier exchanges stay available for saved medals. Chapter 500 and shop 6001 require an explicit selection on Global. In JP, chapter 500 is the first Cage run and can be selected under Custom banners.
 
 In Custom, each run has its own checkbox, dates, quests, medal drops and exchange. Selecting multiple runs opens their shops together unless Record exchanges are switched off. The Archive timeline always lists all 82 Global or 89 JP runs. The optional Japanese Cage has a detail page on Global but no Global timeline entry. The Archive uses UTC, while the picker shows original regional dates.
 

@@ -96,8 +96,9 @@ def test_open_record_exchanges(region, variable, latest, tmp_path):
             if row["Region"] == region and row["Selection"] == "default"
         }
     if latest:
-        expected = {key % cal.COPY_STEP: expected[key] for key in sorted(expected)}
-        assert len(expected) == (52 if region == "global" else 53)
+        latest_by_title = {row["Record"]: row for row in sorted(expected.values(), key=lambda row: row["Start"])}
+        expected = {int(row["Chapter"]): row for row in latest_by_title.values()}
+        assert len(expected) == 45
     assert chapters.keys() == expected.keys()
     for key, row in expected.items():
         chapter = chapters[key]

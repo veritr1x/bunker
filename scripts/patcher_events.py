@@ -11,7 +11,16 @@ from typing import TYPE_CHECKING, NamedTuple
 import msgpack
 
 if TYPE_CHECKING:
-    from patcher.patch_masterdata import PAST_START_MS, TARGET_END_MS, apply_to_table, read_array_len, skip_msgpack_value
+    from patcher.patch_masterdata import (
+        EARLIER_RUNS,
+        PAST_START_MS,
+        TARGET_END_MS,
+        _load_decoded_table,
+        apply_to_table,
+        parse_id_list,
+        read_array_len,
+        skip_msgpack_value,
+    )
 
     def _event_data(): ...
 
@@ -810,6 +819,18 @@ def restore_variation_routes(toc, blob, changed, schemas, variations, jp, schedu
         return msgpack.packb(rows)
 
     apply_to_table(toc, blob, changed, table, restore)
+
+
+def latest_defaults(args, toc, blob):
+    """Filter verified fresh installs only. Explicit lists may include any historical run."""
+    schemas, *_ = _event_data()
+    region = "jp" if is_japanese(toc, blob, schemas) else "global"
+    earlier = EARLIER_RUNS[region]
+    events = set(earlier["record"] + earlier["bonus"])
+    summons = set(earlier["summons"])
+    homes = {r[0] for r in _load_decoded_table(toc, blob, "m_mom_banner") if r[2] == 1 and r[3] in summons}
+    args.event_quests = ",".join(str(i) for i in parse_id_list(args.event_quests) if i not in events)
+    args.banners = ",".join(str(i) for i in parse_id_list(args.banners) if i not in homes)
 
 
 def apply_latest_events(toc, blob, changed):
