@@ -47,9 +47,15 @@ func TestSummonNewAfterWeaponEvolution(t *testing.T) {
 			paired := tc.weapon == blade
 			cat.GachaPool.BannerPools[banner] = &masterdata.BannerPool{
 				CostumesOnlyFour: paired, WeaponsOnlyFour: !paired,
-				CostumesByRarity: map[int32][]masterdata.GachaPoolItem{model.RaritySSRare: {cat.GachaPool.CostumeById[akeha]}},
+				// Populate the lower tiers so a three-star costume roll cannot
+				// fall back to Akeha before the four-star guarantee is applied.
+				CostumesByRarity: map[int32][]masterdata.GachaPoolItem{
+					model.RaritySRare:  cat.GachaPool.CostumesByRarity[model.RaritySRare],
+					model.RaritySSRare: {cat.GachaPool.CostumeById[akeha]},
+				},
 				WeaponsByRarity: map[int32][]masterdata.GachaPoolItem{
 					model.RarityRare:   cat.GachaPool.WeaponsByRarity[model.RarityRare],
+					model.RaritySRare:  cat.GachaPool.WeaponsByRarity[model.RaritySRare],
 					model.RaritySSRare: {cat.GachaPool.WeaponById[standalone]},
 				},
 			}
