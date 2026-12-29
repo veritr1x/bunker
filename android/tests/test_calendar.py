@@ -40,11 +40,11 @@ with tempfile.TemporaryDirectory(prefix="calendar-") as tmp:
     server = work / "server"
     (server / "assets/release").mkdir(parents=True)
     shutil.copyfile(args.original_master, server / "assets/release/20240404193219.bin.e")
-    (server / "assets/revisions").symlink_to(args.assets.resolve() / "revisions", target_is_directory=True)
     # Script-only imports rely on the path insertion and setup above; kept for direct execution.
     import android_runtime
 
-    android_runtime.configure(data, server, work / "tools", lambda *a: "{}", print)
+    config = android_runtime.configure(data, server, work / "tools", lambda *a: "{}", print)
+    config.REVISIONS_DIR = args.assets.resolve() / "revisions"
     android_runtime.prepare_data()
     from android_patcher import folder
 
@@ -82,11 +82,11 @@ with tempfile.TemporaryDirectory(prefix="calendar-") as tmp:
     print("Speed 7x and the jump preview passed")
 
     # Past the end of the loop the page starts loop 2 and builds loop 3 ahead.
-    state["jumpMillis"] += 150 * cal.WEEK
+    state["jumpMillis"] += (cal.loop_weeks(state) + 6) * cal.WEEK
     cal.write_state(state)
     assert "Loop 2 started" in page("/patcher").text
     state = cal.read_state()
-    assert state["loop"] == 2 and state["nextLoop"] == 3 and cal.week_of(state, cal.game_now(state)) < cal.LOOP_WEEKS, state
+    assert state["loop"] == 2 and state["nextLoop"] == 3 and cal.week_of(state, cal.game_now(state)) < cal.loop_weeks(state), state
     print("Loop end starts loop 2")
 
     page("/patcher/calendar/off", {})

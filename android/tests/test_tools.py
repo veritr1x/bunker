@@ -45,7 +45,7 @@ with (
         'package main\nimport("fmt";"io";"os";"lunar-tear/server/mobile")\n'
         "func main(){raw,_:=io.ReadAll(os.Stdin);fmt.Print(mobile.Edit(os.Args[1],os.Args[2],string(raw)))}\n"
     )
-    probe = fixture / "edit-probe"
+    probe = fixture / ("edit-probe.exe" if sys.platform == "win32" else "edit-probe")
     subprocess.run(["go", "build", "-o", str(probe), str(bridge / "main.go")], cwd=ROOT / "server", check=True)  # noqa: S603, S607  # fixed test command
     data = fixture / "saves"
     data.mkdir()
@@ -59,9 +59,9 @@ with (
     assets = server / "assets"
     (assets / "release").mkdir(parents=True)
     shutil.copyfile(args.master, assets / "release/20240404193219.bin.e")
-    (assets / "revisions").symlink_to(args.assets / "revisions", target_is_directory=True)
     native = lambda d, a, r: subprocess.check_output([str(probe), d, a], input=r.encode()).decode()  # noqa: S603  # fixed test command
     config = android_runtime.configure(data, server, fixture / "tools", native, print)
+    config.REVISIONS_DIR = args.assets / "revisions"
     android_runtime.prepare_data()
     shutil.copyfile(args.original_master, folder() / "origin.bin.e")
     client = TestClient(android_runtime.create_app("test-token", "http://127.0.0.1:8888"), base_url="http://127.0.0.1:8888")
@@ -77,7 +77,7 @@ with (
     assert client.post("/backups/create", headers={"Origin": "http://evil.example"}).status_code == 403
 
     def gems():
-        with sqlite3.connect(data / "game.db") as db:
+        with contextlib.closing(sqlite3.connect(data / "game.db")) as db:
             return db.execute("SELECT free_gem FROM user_gem WHERE user_id=1").fetchone()[0]
 
     initial_gems = gems()
@@ -123,7 +123,7 @@ with (
         },
     )
     post("/users/1/memoirs/upgrade_all")
-    with sqlite3.connect(data / "game.db") as db:
+    with contextlib.closing(sqlite3.connect(data / "game.db")) as db:
         assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         uuid = db.execute("SELECT user_parts_uuid FROM user_parts WHERE user_id=1 ORDER BY rowid DESC LIMIT 1").fetchone()[0]
     post("/users/1/memoirs/fix_slots", {"user_parts_uuid": uuid, "subs": [{"slot": 1, "sub_key": "atk_pct", "value": 125}]})
@@ -151,7 +151,10 @@ with (
     )
     assert not response["ok"] and "inventory limit" in response["error"], response
     assert gems() == 2_000_000_000
-    with sqlite3.connect(data / "game.db") as check, sqlite3.connect(config.BACKUP_DIR / cap_backup.filename) as prior:
+    with (
+        contextlib.closing(sqlite3.connect(data / "game.db")) as check,
+        contextlib.closing(sqlite3.connect(config.BACKUP_DIR / cap_backup.filename)) as prior,
+    ):
         assert (
             check.execute("SELECT paid_gem FROM user_gem WHERE user_id=1").fetchone()
             == prior.execute("SELECT paid_gem FROM user_gem WHERE user_id=1").fetchone()
@@ -162,11 +165,14 @@ with (
     response = client.post("/patcher/apply", data={"preset": "Clear"})
     print("PATCH", response.status_code, response.url, flush=True)
     assert response.status_code == 200 and "?error=" not in str(response.url), str(response.url)
+    cleared = config.find_master_data_bin().read_bytes()
     response = client.post("/patcher/restore", data={"filename": master_history()[0].name})
     assert response.status_code == 200 and "?error=" not in str(response.url), str(response.url)
     assert (assets / "release/20240404193219.bin.e").read_bytes() == args.master.read_bytes()
     print("Preset application and master rollback passed", flush=True)
 
+    # Update snapshots have their own retention. Ordinary pruning must preserve them.
+    updates = {item.filename for item in backup_service.list_backups() if item.reason == "update"}
     config.BACKUP_RETENTION = 3
     oldest = backup_service.create_backup()
     post("/users/1/edit/items/grant", {"possession_type": 12, "possession_id": 0, "count": 7})
@@ -175,14 +181,18 @@ with (
     response = client.post("/backups/restore", data={"filename": oldest.filename, "confirm": "RESTORE"})
     assert "?error=" not in str(response.url), response.url
     assert gems() == initial_gems
-    assert len(backup_service.list_backups()) == 3
+    retained = backup_service.list_backups()
+    assert {item.filename for item in retained if item.reason == "update"} == updates
+    assert sum(item.reason != "update" for item in retained) == config.BACKUP_RETENTION
     assert not (config.DATA_DIR / "restore-selected.db").exists()
     print("Oldest retained backup restores safely", flush=True)
 
     master_path = config.find_master_data_bin()
     prior_master = master_path.read_bytes()
     candidate = fixture / "candidate.bin.e"
-    candidate.write_bytes(prior_master)
+    # Reapplying identical bytes intentionally skips the catalogue rebuild.
+    candidate.write_bytes(cleared if cleared != prior_master else args.original_master.read_bytes())
+    assert candidate.read_bytes() != prior_master
     rebuilds: list[bool] = []
     original_prepare_data = android_runtime.prepare_data
 
