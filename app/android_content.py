@@ -25,16 +25,16 @@ from __future__ import annotations
 
 import json
 import re
-from collections import Counter
+from collections import defaultdict
 from pathlib import Path
 
 import android_runtime as runtime
 import bunker_ui
 import patcher
 import pod_file_cache
-from archive import editions
+from archive import calendar_runs, editions
 from archive.regions import event_poster_path, game_text
-from archive.schedule import LAUNCH, MEDAL_ITEMS, SHARED_MEDALS, day, event_title, month_short
+from archive.schedule import FOREVER, MEDAL_ITEMS, SHARED_MEDALS, day, event_title
 from archive.words import said
 from bunker_text import t
 from lunar_base.web import config
@@ -62,9 +62,43 @@ def ids(cfg, key):
     return parse_id_list(expand(cfg, key)) if key in cfg else []
 
 
-# The Global master includes these Japanese bonus chapters with placeholder
-# dates. Only an explicit picker choice may open them outside the Calendar.
-JP_BONUS = {400001, *range(400003, 400011), *range(400014, 400018), 400046}
+# Original JP chapter starts (20240405123139). Global parks these at 2099.
+# The seven 2021 Golden Week quests opened together. The 2022 chapters
+# opened separately and their IDs aren't chronological.
+JP_BONUS_STARTS = {
+    400001: 1616209200000,
+    **dict.fromkeys(range(400003, 400010), 1619575200000),
+    400010: 1628175600000,
+    400014: 1651197600000,
+    400015: 1651543200000,
+    400016: 1651370400000,
+    400017: 1651716000000,
+    400046: 1680274800000,
+}
+JP_BONUS = set(JP_BONUS_STARTS)
+
+# JP home and paired summon dates absent from the Global master. Launch
+# and placement dates come from the calendar rules. The three Grab Bags
+# have only a pool cutoff, so they have no release date.
+JP_SUMMON_STARTS = {
+    9100005: 1618884000000,
+    9100030: 1619748000000,
+    70: 1631584800000,
+    80: 1632189600000,
+    85: 1634868000000,
+    9100095: 1634176800000,
+    9100096: 1634176800000,
+    9100097: 1634436000000,
+    9100098: 1634436000000,
+    136: 1642730400000,
+    9100137: 1642730400000,
+    146: 1645495200000,
+    9100147: 1645495200000,
+    160: 1647914400000,
+    500001: 1637226000000,
+    502001: 1638842400000,
+    506001: 1640656800000,
+}
 
 
 def _catalogue_marker():
@@ -740,37 +774,72 @@ def _game_titles():
         return {}
 
 
-def _told_apart(tiles, runs, paid):
-    """Summons that share a name are told apart (paid-only twins, weekly summons, reruns).
+def _original_starts():
+    """Use the Calendar's unshifted windows, including summons with parked home banners."""
+    from android_calendar import original_banners  # noqa: PLC0415 - circular import
 
-    A paid-only one beside others is marked by its paid gems, then each by the month it first ran, or its
-    day where the month is shared too, or its summon number where no date tells them apart.
-    runs: tile id -> (summon id, when it first ran); paid: the summon ids that take paid gems only.
-    """
+    if not getattr(config, "DATA_DIR", None) or not (config.DATA_DIR / "patcher/origin.bin.e").is_file():
+        return {}
+    try:
+        return {entry.ref: entry.start for entry in original_banners() if entry.ref}
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        # A partial import must still allow the player to use the picker.
+        return {}
 
-    def start(tile):
-        at = runs[tile["id"]][1]
-        return at if isinstance(at, int) and LAUNCH <= at < FAR_FUTURE else None
 
-    def unique(group, label):
-        labels = [said(label(start(tile))) if start(tile) else "" for tile in group]
-        shared = Counter(labels)
-        return [x if x and shared[x] == 1 else "" for x in labels]
+def _release_date(start):
+    """Exclude dates used to force content open or park it outside the live service."""
+    return start if isinstance(start, int) and calendar_runs.JP_LAUNCH <= start < FOREVER else None
 
-    def split(tiles):
-        groups = {}
+
+def _label(tile, start, jp, *, number=None, ident=None):
+    """Only repeated titles need a qualifier in the full name used for review and search."""
+    parts = []
+    if number is not None:
+        parts.append(t("pods.patcher.event_run", n=number))
+    elif ident is not None:
+        parts.append(f"#{ident}")
+    if start is not None:
+        local = start + (9 if jp else -8) * 3600000
+        tile["localStart"] = local
+        date = said(day(local))
+        if not parts:
+            tile["dateLabel"] = date
+            return
+        parts.append(date)
+    if parts:
+        tile["runLabel"] = " · ".join(parts)
+        tile["name"] += " · " + tile["runLabel"]
+
+
+def _label_releases(tiles, releases, jp, paid=()):
+    """Number dated appearances of a title. Simultaneous variants keep their IDs."""
+
+    def by_title():
+        groups = defaultdict(list)
         for tile in tiles:
-            groups.setdefault(tile["name"], []).append(tile)
-        return [group for group in groups.values() if len(group) > 1]
+            groups[tile["name"]].append(tile)
+        return groups
 
-    for group in split(tiles):
-        if len({runs[tile["id"]][0] in paid for tile in group}) > 1 and "paid" not in group[0]["name"].lower():
-            for tile in group:
-                if runs[tile["id"]][0] in paid:
-                    tile["name"] += " · " + t("archive.schedule.paid_gems")
-    for group in split(tiles):
-        for tile, by_month, by_day in zip(group, unique(group, month_short), unique(group, day), strict=False):
-            tile["name"] += " · " + (by_month or by_day or t("pods.patcher.summon_numbered", n=runs[tile["id"]][0]))
+    # Paid twins are separate offers, each with its own reruns.
+    if paid:
+        for title, group in by_title().items():
+            if len({releases[r["id"]][0] in paid for r in group}) > 1 and "paid" not in title.lower():
+                for tile in group:
+                    if releases[tile["id"]][0] in paid:
+                        tile["name"] += " · " + t("archive.schedule.paid_gems")
+
+    for group in by_title().values():
+        starts = [releases[r["id"]][1] for r in group]
+        ordered = len(group) > 1 and None not in starts and len(set(starts)) == len(group)
+        positions = {start: n for n, start in enumerate(sorted(starts), 1)} if ordered else {}
+        for tile in group:
+            ident, start = releases[tile["id"]]
+            local_jp = jp or tile.get("jpBonus") or tile.get("japanese")
+            if len(group) > 1 and not ordered:
+                _label(tile, start, local_jp, ident=ident)
+            else:
+                _label(tile, start, local_jp, number=positions.get(start))
 
 
 def _original_period(start, end, jp):
@@ -802,10 +871,9 @@ def _edition_tile(row, run, item_names, jp):
             for box, ticket, asset, start, end in run.summons
         ]
     tile = dict(row, id=run.key, chapter=run.chapter, ref=f"/schedule/event/{run.key}", art=art, editions=[detail])
+    _label(tile, run.start, jp or run.optional, number=run.display_number)
     if run.total > 1:
-        stamp = run.start + (9 if jp else -8) * 3600000
-        label = t("pods.patcher.event_run", n=run.number) + " · " + said(day(stamp))
-        tile.update(runLabel=label, earlier=run.number < run.total, name=row["name"] + " · " + label)
+        tile["earlier"] = run.number < run.total
     return tile
 
 
@@ -875,7 +943,6 @@ def catalogue(cfg, *, browse=False):
             tile["art"] = tile["art"].removesuffix("mom_banner.assetbundle") + "banner.assetbundle"
     listed = _server_list() or {}
     paid = {i for i in listed.get("paid") or [] if isinstance(i, int)}
-    _told_apart(out["summons"], runs, paid)
     optional = japanese_campaigns()
     if optional:
         if browse:
@@ -899,6 +966,22 @@ def catalogue(cfg, *, browse=False):
                     # Keep the asset name for matching draw details even without a thumbnail.
                     row["artMissing"] = True
                 runs[row["id"]] = (dest, terms[dest].get("jp_start"))
+    marker = _catalogue_marker()
+    jp = marker == 27
+    starts = _original_starts() if marker else {}
+    jp_starts = JP_SUMMON_STARTS.copy()
+    if jp or optional:
+        rules = calendar_runs.rules()
+        for key in ("launch", "placements"):
+            jp_starts.update({ident: start for ident, _, start, _ in rules[key]})
+    for tile in out["summons"]:
+        ident, start = runs[tile["id"]]
+        start = _release_date(starts.get(tile["ref"], start))
+        if start is None and (jp or tile.get("japanese")):
+            start = jp_starts.get(ident)
+        runs[tile["id"]] = ident, start
+    _label_releases(out["summons"], runs, jp, paid)
+
     chapters = {r["EventQuestChapterId"]: r for r in _table("EventQuestChapter")}
     event_names = _names("event_quests")
     from android_patcher import RECORD_EDITIONS  # noqa: PLC0415 - avoids circular import with android_patcher
@@ -909,7 +992,6 @@ def catalogue(cfg, *, browse=False):
     # Both daily quests share a game title and banner but drop tickets for different boxes.
     dream_quests = {400062: t("pods.patcher.dream_year_end"), 400063: t("pods.patcher.dream_third_anniversary")}
     regional = regional_editions()
-    jp = _catalogue_marker() == 27
     for family in EVENTS:
         out[family] = []
         for item, _, _ in members(cfg, family):
@@ -931,21 +1013,32 @@ def catalogue(cfg, *, browse=False):
                         400010: "Countdown Quest",
                         400046: "Enemy Academy April Fools’ Quest",
                     }.get(item, "NieR Day: Golden Week Special Quest" if item < 400010 else "Golden Week Challenge Quest")
-            if family == "record" and item in earlier:
+            if family == "record" and item in earlier and item not in regional:
                 row["name"] += f" · #{item}"
             if family == "record" and item in jp_records:
                 row["jpOnly"] = True
                 row["name"] = t("pods.patcher.jp_only") + " · " + row["name"]
-            if row["name"] != name:
+            if family == "record" and item in regional:
+                # Keep chapter IDs searchable in Classic without crowding the dated tiles.
+                row["alias"] = f"{name} · #{item}"
+            elif row["name"] != name:
                 row["alias"] = name
             if family in ("record", "variation") and item in regional:
                 out[family].extend(_edition_tile(row, run, item_names, jp) for run in reversed(regional[item]))
             else:
                 out[family].append(row)
+    bonuses = {}
+    for tile in out["bonus"]:
+        item = tile["id"]
+        start = _release_date(starts.get(tile["ref"], chapters.get(item, {}).get("StartDatetime")))
+        if item in jp_bonus or (jp and start is None):
+            start = JP_BONUS_STARTS.get(item)
+        bonuses[item] = item, start
+    _label_releases(out["bonus"], bonuses, jp)
     if browse:
         import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content
 
-        bunker_content.browse_info(out, runs, paid if isinstance(listed.get("paid"), list) else None, chapters)
+        bunker_content.browse_info(out, runs, paid if isinstance(listed.get("paid"), list) else None, chapters, bonuses)
     return out
 
 

@@ -117,7 +117,7 @@ def summon_info(entry, rows):
     }
 
 
-def browse_info(catalogue, runs, paid, chapters):
+def browse_info(catalogue, runs, paid, chapters, bonuses=None):
     """Attach original dates and quest counts only to the visual picker, never to saved choices."""
 
     def date(row, start):
@@ -143,7 +143,10 @@ def browse_info(catalogue, runs, paid, chapters):
     for family in c.EVENTS:
         for row in catalogue[family]:
             chapter = chapters.get(row.get("chapter", row["id"]), {})
-            date(row, row["editions"][-1]["start"] if row.get("editions") else chapter.get("StartDatetime"))
+            if family == "bonus" and bonuses is not None:
+                date(row, bonuses[row["id"]][1])
+            else:
+                date(row, row["editions"][-1]["start"] if row.get("editions") else chapter.get("StartDatetime"))
             levels = c.quest_layout(row, chapter, groups, sequences)
             if levels:
                 row["levels"] = [c._level(n) for n in sorted({n for n, _ in levels if n})]  # noqa: SLF001 - shared read-only android_content helpers

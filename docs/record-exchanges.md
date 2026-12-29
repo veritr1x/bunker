@@ -2,6 +2,17 @@
 
 The [run list](record-exchanges.csv) gives the original chapter window, banner ID, quest count, shop, currency IDs, offer count and source master for every Record. Global has 82 runs across 52 chapters. Its optional 83rd entry uses Japan's original Cage. Japan has 89 runs across 53 chapters.
 
+Both regions have 45 Record titles. Content and the Archive number repeat appearances by release date within each region, even when the chapter ID changes. The CSV's `Run` column counts runs within a chapter for saved selections. The optional Japanese Cage does not affect Global run numbers.
+
+For example, the last three Happy Home runs share banner 555. Each has its own medal exchange.
+
+| Happy Home | Global start | JP start | Chapter | Shop | Medal IDs |
+| --- | --- | --- | ---: | ---: | --- |
+| Run 1 | Aug 17, 2022 | Aug 18, 2022 | 542 | 6039 | 89–91 |
+| Run 2 | Feb 5, 2023 | Feb 6, 2023 | 542 | 6058 | 134–136 |
+| Run 3 | Aug 3, 2023 | Aug 4, 2023 | 572 | 6083 | 196–198 |
+| Run 4 | Feb 28, 2024 | Feb 29, 2024 | 587 | 6102 | 243–245 |
+
 ## The Cage of Reincarnation
 
 | Region and chapter | Original quest dates | Banner | Shop | Currency IDs | Independent evidence |

@@ -66,6 +66,10 @@ drag to pan. The 100% button fits the whole image again.
 - **Content** starts with Everything open, Custom banners and Follow the
   calendar. Inspect a banner by selecting the artwork. Use the checkbox
   to change availability. All, Open and Closed only filter the list.
+  Record, Summons, Bonus and Variation show the original opening date
+  when known. Repeated titles show a run number in regional release order,
+  even when a Record changes chapters. Quests or summons that opened
+  together use their quest IDs or group names to tell them apart.
   Review the changes before applying them. Importing a save keeps the
   receiving device's calendar, speed and custom choices.
   Start calendar activates the schedule. An active

@@ -7,6 +7,7 @@ These keys never go into the game tables, which use Calendar's copy IDs.
 
 import csv
 import json
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache
@@ -32,6 +33,7 @@ class Edition:
     summons: tuple
     layout: tuple
     optional: bool
+    display_number: int | None
 
     @property
     def key(self):
@@ -54,6 +56,7 @@ def catalogue(region):
     if region not in ("global", "jp"):
         return {}
     groups, summons = {}, {}
+    records_by_title = defaultdict(list)
     for file in ("record_exchanges.csv", "variation_schedule.csv"):
         for row in _rows(file, region):
             chapter, number = int(row["Chapter"]), int(row["Run"])
@@ -62,8 +65,18 @@ def catalogue(region):
                 summons.setdefault((chapter, number), []).append(
                     (int(row["Summon"]), int(row["Ticket"]), row["Asset"], _millis(row["SummonStart"]), _millis(row["SummonEnd"]))
                 )
+            elif row["Selection"] != "optional":
+                records_by_title[row["Record"]].append((_millis(row["Start"]), chapter, number))
     if not groups:
         return {}
+    # Reruns can move to a new chapter. Number them by regional release for
+    # display only. The optional JP Cage never ran on the Global calendar.
+    record_numbers = {
+        (chapter, number): position
+        for runs in records_by_title.values()
+        if len(runs) > 1
+        for position, (_, chapter, number) in enumerate(sorted(runs), 1)
+    }
     records = "event_runs_jp.json" if region == "jp" else "event_runs.json"
     archived = json.loads((ROOT / records).read_bytes())["chapters"]
     variations = json.loads((ROOT / "variation_runs.json").read_bytes())
@@ -93,6 +106,7 @@ def catalogue(region):
             tuple(sorted(summons.get((chapter, number), ()))),
             layout,
             row.get("Selection") == "optional",
+            record_numbers.get((chapter, number)) if record else (number if total > 1 else None),
         )
 
     return {chapter: tuple(edition(chapter, n, rows[n], len(rows)) for n in range(1, len(rows) + 1)) for chapter, rows in groups.items()}

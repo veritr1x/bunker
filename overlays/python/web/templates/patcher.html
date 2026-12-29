@@ -533,7 +533,7 @@
     const wrap = el("div", "tiles " + (k === "summons" ? "wide" : "tall")); box.append(wrap);
     const shown = () => {
       const q = (filter[k] || "").toLowerCase();
-      return D.catalogue[k].filter(r => !q || r.name.toLowerCase().includes(q) || r.alias?.toLowerCase().includes(q));
+      return D.catalogue[k].filter(r => !q || r.name.toLowerCase().includes(q) || r.alias?.toLowerCase().includes(q) || r.dateLabel?.toLowerCase().includes(q));
     };
     const fillTiles = () => {
       wrap.replaceChildren();
@@ -554,7 +554,9 @@
         if (r.art) { const img = el("img"); img.loading = "lazy"; img.alt = ""; img.src = art(r.art); img.onerror = plain; pic.append(img); } else plain();
         const foot = el("div", "tile-foot");
         const tick = el("span", "row-checkbox"); tick.append(cb);
-        const name = el("label", "tile-name"); name.htmlFor = id; name.append(el("span", "", r.name));
+        const name = el("label", "tile-name"); name.htmlFor = id;
+        name.append(el("span", "", r.runLabel ? r.name.slice(0, -r.runLabel.length - 3) : r.name));
+        if (r.runLabel || r.dateLabel) name.append(" ", el("small", "note", r.runLabel || r.dateLabel));
         if (k === "bonus" && r.alias) foot.classList.add("stacked");
         if (r.runLabel) name.title = r.name;
         const more = el("details", "info"); const sum = el("summary", "", "i"); sum.setAttribute("aria-label", MSG.contains);

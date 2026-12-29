@@ -556,15 +556,17 @@
     const itemNumber=r=>r.chapter||r.campaign||Number(r.ref?.split("/").pop())||r.id;
     const campaignTitle=r=>r.japanese?r.name.slice(w.jpOnly.length+3):r.name;
     const shortTitle=(r,f,tile=false)=>{
+      let name=campaignTitle(r);
+      if(tile&&r.runLabel)name=name.slice(0,-r.runLabel.length-3);
       if(f==="summons"){
-        const name=campaignTitle(r).replace(/^Paid[- ]Only:?\s*/i,"");
+        name=name.replace(/^Paid[- ]Only:?\s*/i,"");
         return (tile?name.replace(/\s+Summons$/i,""):name)||r.name;
       }
-      const name=tile&&r.runLabel?r.name.slice(0,-r.runLabel.length-3):r.jpOnly?r.name.slice(w.jpOnly.length+3).replace(/ · #\d+$/,""):r.name;
+      if(r.jpOnly)name=name.slice(w.jpOnly.length+3).replace(/ · #\d+$/,"");
       return name.replace(/^(Record|Variation|Bonus):\s*/i,"")||r.name;
     };
-    const yearOf=r=>r.start?String(new Date(r.start).getUTCFullYear()):"?";
-    const release=r=>r.start?new Date(r.start).toLocaleDateString(undefined,{month:"short",year:"numeric",timeZone:"UTC"}):"";
+    const yearOf=r=>r.start?String(new Date(r.localStart||r.start).getUTCFullYear()):"?";
+    const release=r=>r.start?new Date(r.localStart||r.start).toLocaleDateString(undefined,{month:"short",year:"numeric",timeZone:"UTC"}):"";
     const seriesOf=r=>{
       // Keep paid variants with the regular run. Japanese titles often
       // join the series and character with の instead of a space.
@@ -799,10 +801,10 @@
       }
       const series=unique([...prefixes.keys()].filter(k=>prefixes.get(k)>=3));
       const groups=new Map(items.map(r=>[r,series.includes(titles.get(r))?titles.get(r):"?"]));
-      const names=new Map(items.map(r=>[r,fold([r.name,r.alias,r.id,itemNumber(r),release(r),r.japanese&&"JP",r.japanese&&r.art,r.japanese,
+      const names=new Map(items.map(r=>[r,fold([r.name,r.alias,r.dateLabel,r.id,itemNumber(r),release(r),r.japanese&&"JP",r.japanese&&r.art,r.japanese,
         ...((r.editions||[]).flatMap(e=>[e.dates,e.exchange,...(e.summons||[]).flatMap(s=>[s.name,s.ticket,s.id])]))].join(" "))]));
       const normalizedTitles=new Map(items.map(r=>[r,fold(r.name)]));
-      const years=unique(items.flatMap(r=>r.editions?.length?r.editions.map(yearOf):[yearOf(r)])).reverse().map(y=>[y,y==="?"?w.undated:y]);
+      const years=unique(items.map(yearOf)).reverse().map(y=>[y,y==="?"?w.undated:y]);
       const levels=unique(items.flatMap(r=>r.levels||[]));
       const lengths=unique(items.map(r=>r.quests).filter(Boolean).map(String));
       const flexible=()=>st.filters.pick||st.filters.order==="picked"||st.filters.order==="unpicked";
@@ -817,7 +819,7 @@
           if(pick&&(pick==="yes")!==isOpen(r))return false;
           if(jpOnly&&!jpOnlyEntry(r))return false;
           if(filters.japanese&&(filters.japanese==="only")!==jpOnlyEntry(r))return false;
-          if(year&&year!==yearOf(r)&&!r.editions?.some(run=>year===yearOf(run)))return false;
+          if(year&&year!==yearOf(r))return false;
           if(series&&groups.get(r)!==series)return false;
           if(paid&&r.paid!==(paid==="yes"))return false;
           if(level&&!r.levels?.includes(level))return false;
@@ -1085,9 +1087,9 @@
           const tick=make("label","co-tick");tick.append(cb);
           const copy=b.firstElementChild;
           copy.replaceChildren(V.soft(shortTitle(r,f,true)));
-          if(r.runLabel)copy.append(note(r.runLabel));
+          if(r.runLabel||r.dateLabel)copy.append(note(r.runLabel||r.dateLabel));
           if(jpOnlyEntry(r)){
-            const tag=note(w.jpOnly+" · "+(r.paid?w.paidShort:"#"+itemNumber(r)));
+            const tag=note(r.runLabel?.startsWith("#")?w.jpOnly:w.jpOnly+" · "+(r.paid?w.paidShort:"#"+itemNumber(r)));
             if(r.paid)tag.title=w.paidOnly;
             copy.append(tag);
           }

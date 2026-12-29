@@ -127,6 +127,12 @@ def content_picker_templates():
     html = template.render(**model)
     choices["summons"] = {"mode": "all", "ids": []}
     first_run_html = template.render(**model, summons_pending=True)
+    catalogue["summons"].append(
+        dict(
+            row(12, "Weekly Summons A · Run 2 · 31 Dec 2021"), runLabel="Run 2 · 31 Dec 2021", start=1641002400000, localStart=1640973600000
+        )
+    )
+    catalogue["bonus"][0]["dateLabel"] = "17 Feb 2022"
     catalogue["bonus"].append(dict(row(400010, "Countdown Quest", False), jpBonus=True))
     catalogue["record"] = [
         dict(
@@ -330,6 +336,18 @@ class TestContentPicker:
         artwork = page.locator("dialog[open]").last
         assert "Parrah-Noya Bronze Summons Ticket #6029 · #319001 · 17 Nov 2022 – 13 Dec 2022" in artwork.text_content()
         artwork.locator(".co-large.summon img").wait_for()
+
+    def test_release_labels_and_year_filter_use_the_regional_date(self, picker):
+        page = picker.open(bonus=True)
+        card = page.locator('.co-entry[data-entry="12"] .co-inspect')
+        assert card.inner_text().count("Run 2 · 31 Dec 2021") == 1
+        page.locator(".co-refine").click()
+        page.locator("dialog[open] select[name=year]").select_option("2021")
+        page.locator("dialog[open] .p-foot .p-main").click()
+        assert page.locator(".co-entry").count() == 1
+        assert card.is_visible()
+        page.locator(".co-browse-head .p-tab").nth(3).click()
+        assert page.locator('.co-entry[data-entry="22"] .co-note').inner_text() == "17 Feb 2022"
 
     def test_global_record_open_all_excludes_the_japanese_cage(self, picker):
         page = picker.open(bonus=True)

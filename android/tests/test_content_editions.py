@@ -45,11 +45,14 @@ def test_content_runs_and_history(region, mode, tmp_path, monkeypatch):
     assert default["variation"] == (32, 35)
     for family in ("record", "variation"):
         cards = {r["id"]: r for r in catalogue[family]}
+        assert len(cards) == len(catalogue[family])
         assert cards.keys() == {r.key for r in runs if bool(r.shop) == (family == "record")}
         for run in runs:
             if run.key not in cards:
                 continue
             card = cards[run.key]
+            assert bool(card.get("runLabel")) == (run.display_number is not None)
+            assert bool(card.get("dateLabel")) == (run.display_number is None)
             assert card["start"] == run.start
             assert card["ref"] == f"/schedule/event/{run.key}"
             assert bool(card.get("earlier")) == (run.number < run.total)
@@ -123,6 +126,7 @@ def test_content_runs_and_history(region, mode, tmp_path, monkeypatch):
     for run in history:
         key = run.key
         item = plan.find("events", key)
+        assert item["number"] == run.display_number
         assert (item["when"]["start"], item["when"]["end"]) == (run.start, run.end)
         assert item["shop"] == run.shop
         assert [(b["id"], b["ticket"]) for b in item["boxes"]] == [box[:2] for box in run.summons]

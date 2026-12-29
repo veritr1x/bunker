@@ -3,9 +3,11 @@
 Needs the uv environment.
 """
 
+import csv
 import json
 import sys
 import tempfile
+from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -58,6 +60,37 @@ class TestTables:
 
 
 class TestChoices(TestTables):
+    @pytest.mark.parametrize(("marker", "region"), [(32, "global"), (27, "jp")])
+    def test_record_labels_follow_the_title_across_chapters(self, marker, region, monkeypatch):
+        monkeypatch.setattr(config, "NAMES_DIR", self.dir, raising=False)
+        monkeypatch.setattr(content, "_catalogue_marker", lambda: marker)
+        with (Path(__file__).resolve().parents[2] / "docs/record-exchanges.csv").open(encoding="utf-8") as stream:
+            records = [row for row in csv.DictReader(stream) if row["Region"] == region]
+        titles = {int(row["Chapter"]): "Record: " + row["Record"] for row in records}
+        monkeypatch.setattr(content, "_names", lambda kind: titles if kind == "event_quests" else {})
+        cfg = {"EVENTS_REC_1": ",".join(map(str, titles))}
+        cards = content.catalogue(cfg)["record"]
+        assert len(cards) == len({card["id"] for card in cards}) == len(records)
+        assert len({card["name"] for card in cards}) == len(records)
+        by_shop = {card["editions"][0]["shop"]: card for card in cards}
+        assert len(by_shop) == len(records)
+        groups = defaultdict(list)
+        for row in records:
+            groups[row["Record"], row["Selection"]].append(row)
+        for group in groups.values():
+            assert len({row["Start"] for row in group}) == len(group)
+            for number, row in enumerate(sorted(group, key=lambda r: r["Start"]), 1):
+                card = by_shop[int(row["Shop"])]
+                assert f"#{row['Chapter']}" in card["alias"]
+                if len(group) == 1:
+                    assert "runLabel" not in card
+                    assert card["dateLabel"] == card["editions"][0]["dates"].partition(" – ")[0]
+                else:
+                    start = card["editions"][0]["dates"].partition(" – ")[0]
+                    label = f"Run {number} · {start}"
+                    assert card["runLabel"] == label
+                    assert card["name"] == f"Record: {row['Record']} · {label}"
+
     @pytest.mark.parametrize("marker", [32, 27])
     def test_cage_500_and_its_exchange_are_opt_in_only_on_global(self, marker, monkeypatch):
         monkeypatch.setattr(config, "NAMES_DIR", self.dir, raising=False)
@@ -760,14 +793,44 @@ class TestSummonTiles(TestTables):
             tiles, key = self.tiles(), content.SUMMON_KEY
         assert tiles[self.witch] == "Abstract Witch Summons"
         assert tiles[key + 100] == "Abstract Witch Summons · Paid gems"  # a paid-only twin of the same month
-        assert (tiles[key + 10001], tiles[key + 10004]) == ("Weekly Summons A · Mar 2022", "Weekly Summons A · Apr 2022")
+        assert (tiles[key + 10001], tiles[key + 10004]) == (
+            "Weekly Summons A · Run 1 · 1 Mar 2022",
+            "Weekly Summons A · Run 2 · 5 Apr 2022",
+        )
         assert (tiles[key + 456], tiles[key + 457]) == (
-            "New Year's Celebration Free 10x Summons Daily · 7 Jan 2023",
-            "New Year's Celebration Free 10x Summons Daily · 14 Jan 2023",
+            "New Year's Celebration Free 10x Summons Daily · Run 1 · 7 Jan 2023",
+            "New Year's Celebration Free 10x Summons Daily · Run 2 · 14 Jan 2023",
         )
         assert tiles[key + 9001] == "Halloween Lucky Summons"
         names = list(tiles.values())
         assert len(names) == len(set(names)), [n for n in names if names.count(n) > 1]
+
+    def test_picker_numbers_by_release_without_changing_order_or_selection(self, monkeypatch):
+        monkeypatch.setattr(content, "_catalogue_marker", lambda: 32)
+        monkeypatch.setattr(content, "_original_starts", lambda: {"/schedule/summon/10004": 1641002400000})
+        cards = content.catalogue(CONFIG, browse=True)["summons"]
+        weekly = [r for r in cards if r["name"].startswith("Weekly Summons A")]
+        assert [r["runLabel"] for r in weekly] == ["Run 2 · 1 Mar 2022", "Run 1 · 31 Dec 2021"]
+        assert all("earlier" not in r for r in weekly)
+        assert weekly[1]["start"] == 1641002400000
+        undated = next(r for r in cards if r["id"] == content.SUMMON_KEY + 9001)
+        assert not {"dateLabel", "runLabel", "start"}.intersection(undated)
+
+    def test_bonus_labels_separate_simultaneous_quests_and_use_jp_dates(self, monkeypatch):
+        monkeypatch.setattr(content, "_catalogue_marker", lambda: 32)
+        monkeypatch.setattr(content, "optional_bonus", lambda: content.JP_BONUS)
+        rows = content.catalogue({}, browse=True)["bonus"]
+        assert len(rows) == len({r["name"] for r in rows}) == 14
+        by_id = {r["id"]: r for r in rows}
+        assert by_id[400003]["runLabel"] == "#400003 · 28 Apr 2021"
+        assert by_id[400009]["runLabel"] == "#400009 · 28 Apr 2021"
+        assert [by_id[i]["runLabel"] for i in (400014, 400016, 400015, 400017)] == [
+            "Run 1 · 29 Apr 2022",
+            "Run 2 · 1 May 2022",
+            "Run 3 · 3 May 2022",
+            "Run 4 · 5 May 2022",
+        ]
+        assert all(r["jpBonus"] and r["start"] == content.JP_BONUS_STARTS[r["id"]] for r in rows)
 
     def test_without_the_game_text_the_fixed_titles_still_name_them(self, monkeypatch):
         with monkeypatch.context() as m:
@@ -823,7 +886,7 @@ class TestInstallTiles(TestTables):
         assert [n for n in tiles.values() if n.startswith("Summons #")] == []
         assert tiles[469] == "Recollections of Dusk Conquest Barrier-Guaranteed Summons Vol. 2"
         assert tiles[124] == "New Year's Holidays Guaranteed Free Summons"
-        assert tiles[538] == "Re[in]carnation Appreciation Gala Up to 280 Free Summons Campaign · 20 Aug 2023"
+        assert tiles[538] == "Re[in]carnation Appreciation Gala Up to 280 Free Summons Campaign · Run 5 · 20 Aug 2023"
         names = list(tiles.values())
         assert len(names) == len(set(names)), names
 

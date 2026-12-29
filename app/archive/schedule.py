@@ -818,7 +818,7 @@ class Schedule:
                         {
                             "id": run.key,
                             "chapter": ident,
-                            "number": run.number if run.total > 1 else None,
+                            "number": run.display_number,
                             "title": title,
                             "kind": kind + " · " + t("pods.patcher.jp_only") if run.optional else kind,
                             "optional": run.optional,
