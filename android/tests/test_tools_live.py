@@ -97,7 +97,16 @@ class Game:
         return self.resume_error
 
 
-CHANGES = ("/users/1/edit/items/grant", "/users/1/use", "/backups/restore", "/patcher/apply", "/patcher/calendar/on", "/something/new")
+CHANGES = (
+    "/users/1/edit/items/grant",
+    "/users/1/use",
+    "/backups/restore",
+    "/patcher/apply",
+    "/patcher/campaigns",
+    "/patcher/welcome",
+    "/patcher/calendar/on",
+    "/something/new",
+)
 
 
 @pytest.fixture
@@ -132,6 +141,8 @@ def client():
             "/backups/restore",
             "/backups/create",
             "/patcher/apply",
+            "/patcher/campaigns",
+            "/patcher/welcome",
             "/patcher/calendar/on",
             "/patcher/calendar/view",
             "/patcher/calendar/off",

@@ -13,6 +13,32 @@ Open **Pod Programs** from the launcher. Editors back up your save before making
   opens them during each medal's original dates. The Mama Point shop is separate.
   In **Custom banners**, tap the artwork to inspect a banner and use its checkbox to change availability.
   **All**, **Open** and **Closed** filter the list. Review changes before applying them.
+
+  In **Campaigns**, choose a section and a group. Select a row to preview its effect.
+
+  - **Quest bonuses** covers half stamina, drop rates through ×10, drop counts,
+    Main Quest gold and extra materials. Choosing half stamina for one or more quest
+    types switches off the global reduction. Dark Memory drop rates cover Dark Coin
+    and EX Ticket quests. ×2 excludes 10H. Recalling Light also covers Dark Lair.
+    Open the relevant events and medal exchanges separately in **Availability**.
+    Under **Items and tickets**, turn on **Mama's Dream Summons Ticket**
+    to earn one ticket per eligible Once-Per-Day Karma Stone quest clear. Spend it
+    in **Summons → Event** on the **2.5 Year Anniversary** box. The year-end and
+    third anniversary boxes use their own tickets. With the original calendar on,
+    the bonus follows the August–September 2023 anniversary dates automatically.
+  - **Enhancement bonuses** covers memoir success and character and weapon Glorious
+    Success. Search by name to see which characters, costumes, weapons or elements
+    a historical campaign includes. The highest matching rate applies.
+  - **Welcome Back** acts on the player shown. Start seven days of returning-player
+    bonuses or end a manual run early. Automatic returns still work and login history
+    stays intact. Five daily stamps award 1,000 free gems in total through the Gift Box.
+    Starting again keeps stamp progress. Historical gifts are separate. Review the
+    tier carefully before sending it. Each player can receive each package once.
+
+  **Default** restores your edition’s quest and enhancement rates. **All off** disables
+  those bonuses. Choose **Apply campaigns** to review and confirm. The classic layout
+  has menus for the same groups. Campaigns carry over when changing banners. The
+  original calendar follows its own schedule and disables manual changes.
 - **Save data** contains your snapshots and backups. [Importing a save](SETUP.md#updating) keeps your local schedule.
 
 - **Players**: choose which player the game signs in as, or start a new one, and set a

@@ -145,7 +145,12 @@ func resetRotatingProgress(u *store.UserState) {
 	u.PremiumItems = map[int32]int64{}
 	// The stamp cards start again; the everyday card keeps its id.
 	u.LoginBonus = store.UserLoginBonusState{LoginBonusId: u.LoginBonus.LoginBonusId, CurrentPageNumber: 1}
-	u.Ext.EventLoginBonuses = nil
+	// Welcome Back and Appreciation Gala are one-time player rewards.
+	for id := range u.Ext.EventLoginBonuses {
+		if id != 24 && id != 97 {
+			delete(u.Ext.EventLoginBonuses, id)
+		}
+	}
 	u.LabyrinthSeasons = map[int32]store.LabyrinthSeasonState{}
 	u.LabyrinthStages = map[store.LabyrinthStageKey]store.LabyrinthStageState{}
 	u.BigHuntScheduleMaxScores = map[store.BigHuntScheduleScoreKey]store.BigHuntScheduleMaxScore{}

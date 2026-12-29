@@ -305,7 +305,9 @@ def launch_banners(items, real=None):
 def remember_snapshot(backup, before, source_sha):
     """Associate only a verified label with a dated backup. Legacy snapshots can be unlabeled."""
     if isinstance(before, dict) and before.get("sha256") == source_sha and isinstance(before.get("label"), str):
-        runtime.write_json(backup.with_suffix(".preview.json"), {k: before[k] for k in ("sha256", "label", "choices") if k in before})
+        runtime.write_json(
+            backup.with_suffix(".preview.json"), {k: before[k] for k in ("sha256", "label", "choices", "campaigns") if k in before}
+        )
 
 
 def files():

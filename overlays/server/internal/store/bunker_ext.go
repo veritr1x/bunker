@@ -38,6 +38,10 @@ type ExtState struct {
 	// EventLoginBonuses are the stamp cards of dated login bonuses, beside the
 	// everyday one in UserState.LoginBonus.
 	EventLoginBonuses map[int32]UserLoginBonusState `json:"eventLoginBonuses,omitempty"`
+	// A manual start can be stopped only while that same registration is
+	// active. Historical gifts are once per player, across calendar loops.
+	ManualWelcome int64           `json:"manualWelcome,omitempty"`
+	WelcomeClaims map[int32]int32 `json:"welcomeClaims,omitempty"` // campaign -> chosen tier
 	// LoginClock is where the clocks stood at the last login bonus with the
 	// Original calendar on: the dated cards catch up the game days the
 	// calendar skipped since (service/bunker_login_bonus.go).
@@ -294,6 +298,7 @@ func (e ExtState) Clone() ExtState {
 	}
 	out.History = maps.Clone(e.History)
 	out.EventLoginBonuses = maps.Clone(e.EventLoginBonuses)
+	out.WelcomeClaims = maps.Clone(e.WelcomeClaims)
 	out.BoxMonth = maps.Clone(e.BoxMonth)
 	out.GrantOverflow = slices.Clone(e.GrantOverflow)
 	out.AllInOne = e.AllInOne.clone()
@@ -317,6 +322,7 @@ func (e ExtState) Equal(o ExtState) bool {
 		maps.Equal(e.BoxMonth, o.BoxMonth) && slices.Equal(e.AutoConverts, o.AutoConverts) &&
 		maps.Equal(e.LevelBonusKept, o.LevelBonusKept) && maps.Equal(e.PanelPagesImported, o.PanelPagesImported) &&
 		e.Beginner == o.Beginner && e.Comeback == o.Comeback &&
+		e.ManualWelcome == o.ManualWelcome && maps.Equal(e.WelcomeClaims, o.WelcomeClaims) &&
 		maps.Equal(e.EventLoginBonuses, o.EventLoginBonuses) && e.LoginClock == o.LoginClock && e.AllInOne.equal(o.AllInOne) &&
 		e.Pvp.Equal(o.Pvp) && e.Quest.Equal(o.Quest) &&
 		e.Friends.Equal(o.Friends) && e.LastDeck == o.LastDeck &&

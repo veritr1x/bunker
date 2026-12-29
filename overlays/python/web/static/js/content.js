@@ -66,6 +66,7 @@
     function paint(state,...parts) {
       runChart?.disconnect();runChart=null;
       compactCalendar.onchange=null;
+      narrow.onchange=null;
       compactPicker.onchange=null;
       if(state!=="custom"){pickerViews.clear();firstCovers.clear()}
       work.dataset.view=state;
@@ -255,6 +256,246 @@
         accept:M.off,onAccept:()=>submit(stop).click()
       });
     }
+    // Campaigns have their own draft and form. Applying one tab must never
+    // submit an unfinished selection from the other.
+    const campaign=read("campaign-data"), runs=campaign?.rows||[];
+    const campaignForm=form("campaigns"), narrow=matchMedia("(max-width:760px)");
+    const defaultsForRuns=runs.map(r=>r.default), installed=runs.map(r=>r.current);
+    let rates=installed.slice(), remembered=rates.slice(), currentRun=0;
+    const priorRates=runs.map(r=>r.current||r.default||r.rates[1]);
+    const dirtyRuns=()=>runs.flatMap((r,i)=>rates[i]===r.current?[]:[i]);
+    const amount=(r,v)=>r.labels[r.rates.indexOf(v)];
+    const presetId=()=>rates.every((v,i)=>v===defaultsForRuns[i])?0:rates.some(Boolean)?2:1;
+    function campaignTabs(open=false){
+      if(!campaign)return title(M.choose);
+      const menu=tabs([campaign.availability,campaign.tab],i=>{
+        if(!!i===open)return;
+        if(i)showCampaigns();else showHome();
+        $(".cc-tabs",work).options[i].focus({preventScroll:true});
+      },open?1:0,w.content,"p-tabs cc-tabs");
+      if(!open&&runs.length)menu.options[1].append(make("small","cc-number",String(installed.filter(Boolean).length)));
+      return menu;
+    }
+    function campaignBadge(row){
+      const badge=make("span","cc-badge");
+      badge.setAttribute("aria-hidden","true");
+      const url=art("campaign",row.icon);
+      badge.style.setProperty("--badge","url("+url+")");
+      const img=image(url,"",true);
+      img.onerror=()=>badge.replaceWith(icon("grid"));
+      return badge;
+    }
+    function reviewCampaigns(){
+      const b=submit(campaignForm);
+      if(b.disabled||C)return;
+      const changes=dirtyRuns().map(i=>metric(runs[i].name,amount(runs[i],installed[i])+" → "+amount(runs[i],rates[i])));
+      dialog(campaign.review,section(...changes,note(campaign.scope)),{accept:w.apply,onAccept:()=>{
+        $$("[name=rates]",campaignForm).forEach((field,i)=>field.value=runs[i].key+"="+rates[i]);
+        b.click();
+        if(b.disabled){$(".p-main",work).disabled=true;V.notify(clean($(".busy-note",campaignForm)))}
+      }});
+    }
+    const runGroups=[["quests","scoped","items"],["general","element","character","costume","weapon"]];
+    let campaignPage=location.hash==="#welcome"?2:0, runGroup="quests";
+    function campaignSections(){
+      return tabs(campaign.sections,i=>{
+        if(campaignPage===i)return;
+        campaignPage=i;runGroup=runGroups[i]?.[0];
+        showCampaigns();
+        $(".cc-sections",work).options[i].focus({preventScroll:true});
+      },campaignPage,campaign.tab,"p-segments cc-sections");
+    }
+    function welcomePage(menu,sections){
+      const p=campaign.player, f=form("welcome"), dirty=dirtyRuns().length>0;
+      const top=bar(menu,p?label(p.name+" · #"+p.user):null);
+      if(!p||!f){
+        paint("campaigns",top,sections,note(campaign.noPlayer));
+        return;
+      }
+      const who=()=>metric(campaign.who,p.name+" · #"+p.user);
+      const end=()=>metric(p.active?campaign.until:campaign.previewUntil,new Date(p.end).toLocaleString(document.documentElement.lang||undefined,{dateStyle:"medium",timeStyle:"short"}));
+      const locked=C||dirty;
+      function confirm(name,content,accept,value){
+        if(locked||submit(f).disabled)return;
+        dialog(name,content,{accept,onAccept:()=>{
+          f.elements.choice.value=value();
+          submit(f).click();
+          if(submit(f).disabled){
+            $$(".cc-welcome button",work).forEach(b=>b.disabled=true);
+            V.notify(clean($(".busy-note",f)));
+          }
+        }});
+      }
+      const state=p.active?(p.manual?campaign.manual:campaign.natural):campaign.inactive;
+      const switchText=p.active?campaign.stop:campaign.start;
+      const info=p.active?campaign.stopInfo:campaign.startInfo;
+      const change=action(switchText,()=>confirm(switchText,section(who(),end(),note(info)),switchText,()=>p.active?"stop":"start"));
+      change.disabled=!!locked;
+      const stamps=box("cc-stamps",...[50,100,150,200,500].map((n,i)=>
+        box(i<p.stamps?"cc-earned":"",note(String(i+1)),label(count(n)))));
+      const status=section(metric(campaign.sections[2],state),end(),note(campaign.benefits),
+        (!p.active||p.manual)&&change,title(campaign.stamps+" · "+p.stamps+" / 5"),stamps,note(campaign.stampInfo));
+      const gifts=section(title(campaign.gifts),note(campaign.giftInfo));
+      for(const pack of p.packages){
+        const tier=pack.tiers.find(t=>t.selected)||pack.tiers[0];
+        const pick=button("p-row cc-package",pack.name,()=>{
+          const rewards=box("cc-rewards");
+          const display=i=>rewards.replaceChildren(...pack.tiers[i].items.map(([name,n])=>metric(name,count(n))));
+          const select=optionList(campaign.tier,pack.tiers.map((t,i)=>[i,t.name]),display);
+          display(0);
+          const days=pack.tiers.length>1?box("co-group",label(campaign.tier),select):metric(campaign.tier,tier.name);
+          confirm(pack.name,section(who(),days,note(campaign.once),rewards),campaign.claim,()=>pack.tiers[select.value].value);
+        });
+        pick.disabled=!!locked||pack.claimed;
+        if(pack.claimed)pick.append(note(campaign.claimed+" · "+tier.name));
+        else pick.append(icon("forward"));
+        gifts.append(pick);
+      }
+      const body=split(status,gifts,true);
+      body.classList.add("cc-welcome");
+      const warning=C?foot(note(campaign.calendar),plain(M.off,stopPreview)):dirty?foot(note(campaign.pending),action(campaign.review,reviewCampaigns)):null;
+      paint("campaigns",top,sections,body,warning);
+    }
+    function showCampaigns(){
+      const menu=campaignTabs(true), sections=campaignSections();
+      if(campaignPage===2)return welcomePage(menu,sections);
+      if(!runs.length){
+        paint("campaigns",bar(menu),sections,section(note(campaign.unavailable),plain(M.source,files)));
+        return;
+      }
+      const status=note(""), inspector=box("cc-inspector");
+      status.classList.add("cc-status");status.setAttribute("aria-live","polite");
+      const presets=tabs([campaign.default,campaign.allOff,campaign.custom],i=>{
+        rates=i===0?defaultsForRuns.slice():i===1?rates.map(()=>0):remembered.slice();
+        refresh(i);
+      },presetId(),campaign.preset,"p-segments cc-presets");
+      const apply=action(campaign.apply,reviewCampaigns);
+      const discard=plain(campaign.discard,()=>{
+        rates=installed.slice();remembered=rates.slice();
+        runs.forEach((r,i)=>priorRates[i]=r.current||r.default||r.rates[1]);
+        refresh();
+      });
+      function edit(i,value){
+        currentRun=i;rates[i]=value;
+        if(value){
+          priorRates[i]=value;
+          // Choosing individual quest types replaces the global reduction.
+          if(runs[i].group==="scoped")runs.forEach((r,j)=>{if(r.key==="stamina")rates[j]=0});
+          if(runs[i].key==="stamina")runs.forEach((r,j)=>{if(r.group==="scoped")rates[j]=0});
+        }
+        if(presetId()===2)remembered=rates.slice();
+        refresh();
+      }
+      const groups=runGroups[campaignPage].filter(g=>runs.some(r=>r.group===g));
+      if(!groups.includes(runGroup))runGroup=groups[0];
+      const filter=optionList(campaign.filter,groups.map(g=>[g,campaign.groups[g]]),g=>{
+        runGroup=g;input.value="";draw();
+      });
+      filter.value=runGroup;
+      const query=search(campaign.search), input=$("input",query);
+      input.oninput=()=>draw();
+      const rows=new Map();
+      function makeRow(r,i){
+        const toggle=make("input");
+        toggle.type="checkbox";toggle.disabled=!!C;
+        toggle.setAttribute("role","switch");toggle.setAttribute("aria-label",r.name);
+        toggle.onchange=()=>edit(i,toggle.checked?priorRates[i]:0);
+        const wrap=make("label","cc-toggle");wrap.append(toggle);
+        const reading=label("");
+        reading.classList.add("cc-value");
+        const pick=button("p-row cc-pick",r.name,()=>{
+          currentRun=i;refresh();
+          if(narrow.matches)inspector.scrollIntoView({block:"nearest"});
+        });
+        pick.prepend(campaignBadge(r));pick.append(reading,icon("forward"));
+        return {host:box("cc-row",pick,wrap),pick,toggle,reading};
+      }
+      const list=box("cc-list"), controls=box("cc-controls",filter,query);
+      function draw(){
+        const needle=input.value.trim().toLowerCase();
+        query.hidden=!["character","costume","weapon","items"].includes(runGroup);
+        rows.clear();list.replaceChildren();
+        runs.forEach((r,i)=>{
+          if(r.group!==runGroup||!((r.name+" "+r.info).toLowerCase().includes(needle)))return;
+          rows.set(i,makeRow(r,i));list.append(rows.get(i).host);
+        });
+        if(!rows.has(currentRun))currentRun=rows.keys().next().value;
+        if(!rows.size)list.append(note(campaign.empty));
+        refresh();
+      }
+      const body=box("cc-body p-columns co-panes",list,inspector);
+      function place(){
+        if(!rows.size)inspector.remove();
+        else if(narrow.matches)rows.get(currentRun).host.after(inspector);
+        else if(inspector.parentElement!==body)body.append(inspector);
+      }
+      function refresh(mode=presetId()){
+        const dirty=dirtyRuns();
+        status.textContent=campaign.on.replace("{active}",rates.filter(Boolean).length).replace("{total}",runs.length)
+          +(dirty.length?" · "+campaign.changed.replace("{n}",dirty.length):"");
+        presets.choose(mode,false);
+        apply.disabled=discard.disabled=!dirty.length;
+        rows.forEach(({host,pick,toggle,reading},i)=>{
+          toggle.checked=!!rates[i];
+          host.classList.toggle("cc-off",!rates[i]);
+          host.classList.toggle("cc-current",i===currentRun);
+          reading.textContent=amount(runs[i],rates[i]);
+          if(runs[i].kind==="stamina"&&rates[i])reading.textContent="−50%";
+          pick.setAttribute("aria-label",runs[i].name+" · "+reading.textContent);
+          selected(pick,i===currentRun);
+        });
+        groups.forEach((g,k)=>{
+          const n=runs.filter((r,i)=>r.group===g&&rates[i]).length;
+          filter.options[k].text=campaign.groups[g]+(n?" · "+count(n):"");
+        });
+        if(!rows.size){place();return}
+        const r=runs[currentRun], v=rates[currentRun], key=r.key;
+        const stage=box("cc-stage");
+        if(key==="memoir"){
+          for(const id of ["007","008","009"]){
+            const print=image(art("memory",id,"view"),"cc-print",true);
+            print.onerror=()=>stage.replaceChildren(campaignBadge(r));
+            stage.append(print);
+          }
+        }else if(r.art?.length){
+          for(const [family,id] of r.art){
+            const pic=image(art(family,id),"cc-target",true);
+            pic.onerror=()=>{
+              pic.remove();
+              if(!stage.childElementCount)stage.append(campaignBadge(r));
+            };
+            stage.append(pic);
+          }
+        }else stage.append(campaignBadge(r));
+        const buttons=tabs(r.labels,j=>{
+          edit(currentRun,r.rates[j]);
+          $$(".cc-amount button",inspector)[j].focus({preventScroll:true});
+        },r.rates.indexOf(v),r.name,"p-segments cc-amount");
+        if(C)buttons.options.forEach(b=>b.disabled=true);
+        const kind=r.kind;
+        const content=box("cc-effect",stage,make("h3","cc-label",r.name),note(r.info),buttons);
+        inspector.replaceChildren(content);
+        if(kind==="items"){place();return}
+        const example=rate=>{
+          if(kind==="stamina")return String(Math.floor(15*(rate||1000)/1000));
+          if(kind==="drop"||kind==="gold")return rate?amount(r,rate):"×1";
+          if(kind==="count")return (100+rate/10)+"%";
+          return Math.min(100,(kind==="memoir"?40:20)+rate/10)+"%";
+        };
+        const from=box("cc-before",note(campaign.base),label(example(0)));
+        const to=box("cc-after",note(campaign.with),label(example(v)));
+        const comparison=box("cc-example",from,icon("next"),to);
+        comparison.setAttribute("aria-live","polite");
+        content.append(title(campaign[kind]),comparison);
+        place();
+      }
+      const top=bar(menu,C?status:group(status,presets));
+      const bottom=C?foot(note(campaign.calendar),plain(M.off,stopPreview)):foot(note(campaign.scope),discard,apply);
+      paint("campaigns",top,sections,controls,body,bottom);
+      narrow.onchange=place;
+      keyRows(list,".cc-pick",el=>el.click());
+      draw();
+    }
     const homeBanners=$("#jp-home-banners",original);
     function showBanners(){
       paint("banners",heading(w.content,showHome,label(clean($("summary",homeBanners))),note(M.follow)),
@@ -292,7 +533,7 @@
         option("calendar",calendar,M.follow,M.followInfo,C?w.inspectCurrent:w.preview,C?schedule:follow));
       const today=form("new-day");
       const now=C?weekLabel(C.week)+" · "+openAt(C.now).length+" "+w.openCount:data.known?modeName(data.choices)+" · "+total(data.choices)+" "+w.openCount:M.current;
-      paint("modes",bar(title(M.choose),note(now),homeBanners&&plain(clean($("summary",homeBanners)),showBanners),chooseInfo),items,
+      paint("modes",bar(campaignTabs(),note(now),homeBanners&&plain(clean($("summary",homeBanners)),showBanners),chooseInfo),items,
         M.pending&&note(M.notYet),foot(note(M.always),plain(M.previous,historyView),plain(M.source,files),
         C?plain(M.off,stopPreview):plain(clean(submit(today)),()=>dialog(clean($("strong",today)),box("co-section",note(clean($(".note",today))),note(clean($("details.info>div",today)))),{accept:clean(submit(today)),onAccept:()=>submit(today).click()}))),
         credit);
@@ -1322,6 +1563,7 @@
       undo.push(...saved.undo);redo.push(...saved.redo);
       if(rawConfig)rawConfig.value=saved.config;
       if(saved.view==="custom"){returning=saved;custom(family)}
+      else if(campaign&&saved.view==="campaigns")showCampaigns();
       else if(saved.view==="banners"&&homeBanners)showBanners();
       else if(saved.view==="review"){showReview();$(".co-diff",work).scrollTop=saved.diff}
       else if(!C&&saved.view==="follow"){launchIndex=saved.launchIndex||0;follow()}
@@ -1331,6 +1573,7 @@
       else showHome();
       window.scrollTo(0,saved.scroll);
     }
+    else if(campaign&&["#campaigns","#welcome"].includes(location.hash))showCampaigns();
     else if(C&&location.hash==="#timeline")timeline();
     else if(C&&location.hash==="#schedule")schedule();
     else showHome();

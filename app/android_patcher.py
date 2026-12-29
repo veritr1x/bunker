@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlencode
 
+import android_campaigns as campaigns
 import android_content as content
 import android_runtime as runtime
 import bunker_ui
@@ -455,7 +456,7 @@ def master_history():
     return sorted(folder().glob("master_*.bin.e"), reverse=True)
 
 
-def activate(candidate, label, choices=None):
+def activate(candidate, label, choices=None, *, campaign_rates=None):
     """Validate and activate candidate master data, remembering its label and choices."""
     import android_challenges as challenges  # noqa: PLC0415 - avoids circular import with android_challenges
 
@@ -472,7 +473,7 @@ def activate(candidate, label, choices=None):
     challenges.on_activate(candidate)  # Mods › Challenges, applied once
     if runtime.fingerprint(candidate) != runtime.fingerprint(master):
         _replace_master(master, candidate, challenges)
-    _remember_active(master, label, choices)
+    _remember_active(master, label, choices, campaign_rates)
     challenges.after_activate()
 
 
@@ -491,7 +492,13 @@ def _replace_master(master, candidate, challenges):
         try:
             import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content
 
-            bunker_content.remember_snapshot(backup, runtime.read_json(folder() / "active.json"), runtime.fingerprint(source))
+            before = runtime.read_json(folder() / "active.json")
+            source_sha = runtime.fingerprint(source)
+            # With challenges on, active.json identifies the layered master
+            # while the snapshot contains its verified unmodified copy.
+            if source != master and isinstance(before, dict) and before.get("sha256") == runtime.fingerprint(master):
+                before = dict(before, sha256=source_sha)
+            bunker_content.remember_snapshot(backup, before, source_sha)
         except (OSError, TypeError, ValueError):
             pass
     with candidate.open("r+b") as handle:
@@ -513,18 +520,23 @@ def _replace_master(master, candidate, challenges):
         old.with_suffix(".preview.json").unlink(missing_ok=True)
 
 
-def _remember_active(master, label, choices):
+def _remember_active(master, label, choices, campaign_rates=None):
     active = {"label": label, "sha256": runtime.fingerprint(master)}
+    before = runtime.read_json(folder() / "active.json")
+    # Calendar builds use their own dates. Keep the manual rates for when
+    # the player next applies a manual availability selection.
+    saved_rates = before.get("campaigns") if campaign_rates is None and isinstance(before, dict) else campaign_rates
+    if saved_rates:
+        active["campaigns"] = saved_rates
     if label == CUSTOM:
         # Mods and Gift rebuild the game data under the same label: the Content choices stay with it.
-        before = runtime.read_json(folder() / "active.json")
         kept = before.get("choices") if isinstance(before, dict) and before.get("label") == CUSTOM else None
         if choices is not None or kept is not None:
             active["choices"] = choices if choices is not None else kept
-    # The server closes the summons no home banner opens by them (content.json beside the save); game data
-    # made any other way leaves them as the server has them.
-
-    content.publish(active.get("choices"), get_config())
+    # Editing only campaign dates must leave the server's content.json untouched,
+    # including on imports that do not have a known availability preset.
+    if campaign_rates is None or label == RESTORED:
+        content.publish(active.get("choices"), get_config())
     runtime.write_json(folder() / "active.json", active)
 
 
@@ -627,7 +639,15 @@ def view(request: Request, message: str = "", error: str = ""):
         catalogue = content.catalogue(cfg, browse=visual)
     except Exception:  # names or tables still being prepared: the families still work by All and None
         catalogue = {f: [] for f, _, _ in content.FAMILIES}
-    extras = {}
+    import android_welcome  # noqa: PLC0415 - Gift imports this module
+
+    now = schedule["now"] if schedule else calendar.now_ms()
+    extras = {"welcome": android_welcome.view(now)}
+    try:
+        extras["campaigns"] = campaigns.settings(folder() / "origin.bin.e", config.find_master_data_bin(), now)
+    except (ValueError, KeyError, IndexError, TypeError, OSError):
+        # A missing or incompatible original must not prevent importing a replacement.
+        extras["campaigns"] = []
     if visual:
         import bunker_content  # noqa: PLC0415 - avoids circular import with bunker_content
 
@@ -727,13 +747,16 @@ def _build(args, label, choices=None):
         importlib.reload(pm)
         log = runtime.cli(pm, ["--input", origin, "--output", candidate, *args])
         (folder() / "last-patch.log").write_text(log)
-        from android_calendar import expand_open_runs  # noqa: PLC0415 - avoids circular import with android_calendar
+        from android_calendar import expand_open_runs, now_ms  # noqa: PLC0415 - avoids circular import with android_calendar
 
         if "--latest-events" not in args:
             if choices is None:
                 expand_open_runs(candidate)
             else:
                 expand_open_runs(candidate, choices)
+        active = active_label()
+        if isinstance(active, dict) and active.get("campaigns"):
+            campaigns.patch(candidate, candidate, origin, active["campaigns"], now_ms())
         activate(candidate, label, choices)
     finally:
         candidate.unlink(missing_ok=True)
@@ -822,6 +845,54 @@ def apply(preset: str = Form(""), choices: str = Form(""), configuration: str = 
         return redirect(error=str(exc))
 
 
+@router.post("/patcher/welcome")
+def apply_welcome(user: Annotated[int, Form()], since: Annotated[int, Form()], choice: Annotated[str, Form()]):
+    """Change only the selected player’s Welcome Back status or gifts."""
+    import android_calendar as calendar  # noqa: PLC0415
+    import android_welcome  # noqa: PLC0415
+
+    if calendar.read_state():
+        return redirect(error=t("pods.patcher.calendar_on"))
+    try:
+        message = android_welcome.apply(user, since, choice, calendar.now_ms())
+        result = redirect(message=f"{message} {runtime.next_step()}")
+    except Exception as exc:
+        result = redirect(error=str(exc))
+    result.headers["location"] += "#welcome"
+    return result
+
+
+@router.post("/patcher/campaigns")
+def apply_campaigns(rates: Annotated[list[str], Form()]):
+    """Keep the current availability, including imported or restored game data."""
+    import android_calendar as calendar  # noqa: PLC0415 - calendar imports the patcher
+    import android_challenges as challenges  # noqa: PLC0415 - challenges imports the patcher
+
+    if calendar.read_state():
+        return redirect(error=t("pods.patcher.calendar_on"))
+    candidate = folder() / "candidate.bin.e"
+    try:
+        master = config.find_master_data_bin()
+        origin = folder() / "origin.bin.e"
+        now = calendar.now_ms()
+        selections = campaigns.selection(rates, campaigns.settings(origin, master, now))
+        before = active_label()
+        label, choices = t("pods.patcher.imported"), None
+        if isinstance(before, dict) and before.get("label") and before.get("sha256") == runtime.fingerprint(master):
+            label = before["label"]
+        elif not before and (digest := pod_file_cache.read(master, _builder_digest)):
+            label, choices = CUSTOM, BUILDER_SELECTIONS[digest]["choices"]
+        campaigns.patch(challenges.unchallenged(master), candidate, origin, selections, now, reset=True)
+        activate(candidate, label, choices, campaign_rates=selections)
+        result = redirect(message=t("pods.patcher.applied", next=runtime.next_step()))
+    except Exception as exc:
+        result = redirect(error=str(exc))
+    finally:
+        candidate.unlink(missing_ok=True)
+    result.headers["location"] += "#campaigns"
+    return result
+
+
 @router.get("/patcher/content/search")
 def content_search(facets: bool = False):
     """Return search index entries for the Content section, optionally with facets."""
@@ -849,7 +920,11 @@ def restore(filename: str = Form(...)):
     candidate = folder() / "candidate.bin.e"
     try:
         shutil.copyfile(folder() / filename, candidate)
-        activate(candidate, RESTORED)
+        metadata = runtime.read_json((folder() / filename).with_suffix(".preview.json"))
+        rates = {}
+        if isinstance(metadata, dict) and metadata.get("sha256") == runtime.fingerprint(candidate):
+            rates = metadata.get("campaigns", {})
+        activate(candidate, RESTORED, campaign_rates=rates)
         return redirect(message=t("pods.patcher.restored_next", next=runtime.next_step()))
     except Exception as exc:
         return redirect(error=str(exc))

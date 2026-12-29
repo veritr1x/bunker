@@ -175,6 +175,12 @@ def pictures(family, key, large, languages):  # noqa: PLR0911 - candidate genera
     if family == "photo" and key in ("3024202", "3026202", "3021303"):
         yield f"photo_gallery/original/photo{key}"
         return
+    if family == "campaign" and key in ("010301", "020203", "020201", "020202", "010102", "010103", "010501"):
+        yield f"campaign/campaign{key}/campaign{key}_standard"
+        return
+    if family == "memory" and key in ("007", "008", "009"):
+        yield f"memory/memory{key}/memory{key}_full"
+        return
     if family == "still" and re.fullmatch(r"[123][0-9]{6}", key):
         yield f"still/season{key[0]}/still_main_{key}"
         return

@@ -602,6 +602,18 @@ class TestSummonTiles(TestTables):
         assert row["alias"] == chapter["name"]
         assert content._level(4) == "EX Hard"
 
+    @pytest.mark.parametrize("browse", [False, True])
+    def test_dream_quests_name_the_matching_box_and_keep_the_original_for_search(self, browse):
+        original = "Once per Day Mama's Dream Summons Special Quest"
+        expected = {400062: "Year-End · Mama's Dream", 400063: "3rd Anniversary · Mama's Dream"}
+        records = [{"id": ident, "name": original, "name_found": True} for ident in expected]
+        (config.NAMES_DIR / "event_quests.json").write_text(json.dumps({"records": records}))
+        rows = {r["id"]: r for r in content.catalogue(CONFIG, browse=browse)["bonus"]}
+        for ident, title in expected.items():
+            assert rows[ident]["name"] == title
+            assert rows[ident]["alias"] == original
+            assert rows[ident]["ref"] == f"/schedule/event/{ident}"
+
     def test_visual_filter_data_joins_sequences_once(self, monkeypatch):
         catalogue = {f: [] for f, _, _ in content.FAMILIES}
         catalogue["record"] = [{"id": 8}]

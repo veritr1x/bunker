@@ -15,9 +15,8 @@ import (
 // in UserState.LoginBonus), the game data has over a hundred dated cards for
 // events and anniversaries (m_login_bonus with start and end dates). Each one
 // open today gets one stamp per game day until its card is full; its reward
-// goes to the gift box like the everyday one. The five that wait for a start
-// condition (m_login_bonus LoginBonusStartConditionId) stay off: the
-// condition table is not in the game data.
+// goes to the gift box like the everyday one. The conditional cards stay
+// out of rotation. Welcome Back (24) uses the player's returning status.
 //
 // Only with the Original calendar: with everything open, the patched game
 // data keeps every card open forever, which would stamp all of them each day.
@@ -59,6 +58,16 @@ var realMillis = func() int64 { return time.Now().UnixMilli() }
 // stampEventLoginBonuses stamps each open dated card once for the game day,
 // after the stamps of the days the calendar skipped since the last login.
 func stampEventLoginBonuses(catalog *masterdata.LoginBonusCatalog, u *store.UserState, now int64) {
+	// Both natural and manual returns use the same five-stamp card. A
+	// second return can finish it, but cannot pay for a stamp twice.
+	back := u.ComebackCampaign
+	if back.ComebackCampaignId == 2 && back.ComebackDatetime > 0 && now >= back.ComebackDatetime &&
+		now-back.ComebackDatetime < int64(7*24*time.Hour/time.Millisecond) {
+		st := eventCard(u, 24)
+		if st.CurrentStampNumber < 5 && st.LatestRewardReceiveDatetime < gametime.StartOfDay(now) {
+			stampEventCard(catalog, u, st, now, now, "")
+		}
+	}
 	c := gametime.CurrentCalendar()
 	if c == nil {
 		u.Ext.LoginClock = store.LoginClockState{}

@@ -344,6 +344,14 @@ def send(user_id: int, possession_type: int, possession_id: int, count: int) -> 
     return added
 
 
+def apply_welcome(user_id, spec, grants):
+    """Apply one player registration or a whole historical package in one save update."""
+    if grants and not has_gift_text():
+        _add_gift_text_to_game()
+    _backup()
+    _shim(_request("welcome_campaign", user_id, 0, 0, welcome=spec, grants=grants))
+
+
 def _gift_rows(user_id, where, *args):
     if not config.GAME_DB_PATH.is_file():
         return []

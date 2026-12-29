@@ -907,6 +907,8 @@ def catalogue(cfg, *, browse=False):
     earlier = {chapter for pairs in RECORD_EDITIONS.values() for chapter, _ in pairs}
     jp_bonus = optional_bonus()
     jp_records = optional_records()
+    # Both daily quests share a game title and banner but drop tickets for different boxes.
+    dream_quests = {400062: t("pods.patcher.dream_year_end"), 400063: t("pods.patcher.dream_third_anniversary")}
     regional = regional_editions()
     jp = _catalogue_marker() == 27
     for family in EVENTS:
@@ -920,7 +922,9 @@ def catalogue(cfg, *, browse=False):
                 "name": event_title(name),
                 "art": event_poster_path(banner),
             }
-            if family == "bonus" and item in jp_bonus:
+            if family == "bonus" and item in dream_quests:
+                row["name"] = dream_quests[item]
+            elif family == "bonus" and item in jp_bonus:
                 row["jpBonus"] = True
                 if not _plain(event_names.get(item)):
                     row["name"] = {
@@ -933,7 +937,7 @@ def catalogue(cfg, *, browse=False):
             if family == "record" and item in jp_records:
                 row["jpOnly"] = True
                 row["name"] = t("pods.patcher.jp_only") + " · " + row["name"]
-            if browse and row["name"] != name:
+            if row["name"] != name:
                 row["alias"] = name
             if family in ("record", "variation") and item in regional:
                 out[family].extend(_edition_tile(row, run, item_names, jp) for run in reversed(regional[item]))

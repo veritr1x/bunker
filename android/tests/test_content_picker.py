@@ -44,6 +44,81 @@ def content_picker_templates():
         "catalogue": catalogue,
         "choices": choices,
         "choices_known": True,
+        "welcome": {
+            "user": "7",
+            "name": "Test player",
+            "active": False,
+            "since": 0,
+            "end": 1800000000000,
+            "manual": False,
+            "stamps": 2,
+            "packages": [
+                {
+                    "name": "Fund",
+                    "claimed": False,
+                    "tiers": [
+                        {"name": "30 days", "items": [["Gems", 3000]], "value": "3-30"},
+                        {"name": "90 days", "items": [["Gems", 4000]], "value": "3-90"},
+                    ],
+                },
+                {
+                    "name": "Gala",
+                    "claimed": True,
+                    "tiers": [{"name": "280 days", "items": [["Gems", 28000]], "value": "7-280", "selected": True}],
+                },
+            ],
+        },
+        "campaigns": [
+            {
+                "key": "stamina",
+                "kind": "stamina",
+                "group": "quests",
+                "name": "Half stamina",
+                "icon": "010301",
+                "info": "Half cost",
+                "rates": [0, 500],
+                "labels": ["Off", "Half cost"],
+                "current": 500,
+                "default": 500,
+            },
+            {
+                "key": "memoir",
+                "kind": "memoir",
+                "group": "general",
+                "name": "Memoir success",
+                "icon": "020203",
+                "info": "Memoir bonus",
+                "rates": [0, 300, 800],
+                "labels": ["Off", "+30 pts", "+80 pts"],
+                "current": 0,
+                "default": 0,
+            },
+            {
+                "key": "main",
+                "kind": "drop",
+                "group": "quests",
+                "name": "Main Quest drops",
+                "icon": "010102",
+                "info": "Eligible items",
+                "rates": [0, 500, 1000, 1500, 2000],
+                "labels": ["Off", "×1.5", "×2", "×2.5", "×3"],
+                "current": 500,
+                "default": 500,
+            },
+            {
+                "key": "dream",
+                "kind": "items",
+                "group": "items",
+                "name": "Mama's Dream Summons Ticket",
+                "icon": "010501",
+                "art": [["consumable", 6064]],
+                "info": "Karma Stone quest · #6064",
+                "rates": [0, 1000],
+                "labels": ["Off", "On"],
+                "current": 0,
+                "default": 0,
+            },
+        ],
         "configuration": "{}",
         "history": [],
         "presets": [],
@@ -108,7 +183,7 @@ def content_picker_templates():
 def picker(page_factory, content_picker_templates):
     state = SimpleNamespace(posts=[], errors=[])
 
-    def open_picker(width=1280, height=720, first_run=False, bonus=False):
+    def open_picker(width=1280, height=720, first_run=False, bonus=False, home=False):
         page = page_factory(viewport={"width": width, "height": height})
         page.set_default_timeout(5000)
         state.posts, state.errors = [], []
@@ -150,6 +225,8 @@ def picker(page_factory, content_picker_templates):
 
         page.route("**/*", answer)
         page.goto("http://bunker.test/patcher")
+        if home:
+            return page
         page.locator("[data-mode=custom]").click()
         page.locator(".co-entry").first.wait_for()
         return page
@@ -161,6 +238,84 @@ def picker(page_factory, content_picker_templates):
 
 
 class TestContentPicker:
+    @pytest.mark.parametrize(("width", "height"), [(1280, 720), (320, 568), (844, 390)])
+    def test_welcome_back_confirmation(self, picker, width, height):
+        page = picker.open(width, height, home=True)
+        loc = page.locator
+        loc(".cc-tabs button").last.click()
+        loc(".cc-toggle input").first.click()
+        loc(".cc-sections button").last.click()
+        assert loc(".cc-welcome .p-main").is_disabled()
+        loc(".cc-sections button").first.click()
+        loc(".co-foot .p-outline").click()
+        loc(".cc-sections button").last.click()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        loc(".cc-welcome .p-main").click()
+        assert "Test player" in loc("dialog[open]").inner_text()
+        page.keyboard.press("Escape")
+        assert loc(".cc-package").last.is_disabled()
+        loc(".cc-package").first.click()
+        loc("dialog[open] select").select_option("1")
+        assert "4,000" in loc(".cc-rewards").inner_text()
+        assert not picker.posts
+        page.route("**/patcher/welcome", lambda route: route.fulfill(content_type="text/html", body="<p>Sent</p>"))
+        with page.expect_request("**/patcher/welcome") as sending:
+            loc("dialog[open] .p-main").click()
+        assert parse_qs(sending.value.post_data) == {"user": ["7"], "choice": ["3-90"], "since": ["0"]}
+
+    @pytest.mark.parametrize(("width", "height"), [(1280, 720), (844, 390), (390, 844), (320, 568)])
+    def test_campaigns_review_and_submit_separately(self, picker, content_picker_templates, width, height):
+        page = picker.open(width, height, home=True)
+        loc = page.locator
+        loc(".cc-tabs button").last.click()
+        loc(".cc-sections button").nth(1).click()
+        assert loc(".cc-inspector").evaluate("e => e.parentElement.matches('.cc-list')") == (width <= 760)
+        assert loc(".co-foot .p-main").is_disabled()
+        loc(".cc-amount button").nth(1).click()
+        assert loc(".cc-after strong").inner_text() == "70%"
+        loc(".cc-amount button").last.click()
+        assert loc(".cc-after strong").inner_text() == "100%"
+        loc(".cc-presets button").nth(1).click()
+        assert loc(".cc-toggle input:checked").count() == 0
+        loc(".cc-presets button").first.click()
+        assert loc(".co-foot .p-main").is_disabled()
+        loc(".cc-presets button").last.click()
+        loc(".cc-tabs button").first.click()
+        loc(".cc-tabs button").last.click()
+        assert loc(".cc-after strong").inner_text() == "100%"
+        loc(".co-foot .p-outline").click()
+        assert loc(".co-foot .p-main").is_disabled()
+        loc(".cc-sections button").first.click()
+        loc(".cc-toggle input").first.click()
+        assert loc(".cc-after strong").inner_text() == "15"
+        loc(".cc-pick").last.click()
+        loc(".cc-amount button").last.click()
+        assert loc(".cc-after strong").inner_text() == "×3"
+        loc(".cc-controls select").select_option("items")
+        loc(".cc-controls input").fill("6064")
+        ticket = page.get_by_role("switch", name="Mama's Dream Summons Ticket")
+        assert not ticket.is_checked()
+        ticket.click()
+        assert loc(".cc-value").inner_text() == "On"
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        loc(".co-foot .p-main").click()
+        assert "Main Quest drops" in loc("dialog[open]").inner_text()
+        assert "Mama's Dream Summons Ticket" in loc("dialog[open]").inner_text()
+        assert not picker.posts
+        page.keyboard.press("Escape")
+        loc(".co-foot .p-main").click()
+        sent = []
+
+        def applied(route):
+            sent.append(parse_qs(route.request.post_data))
+            route.fulfill(content_type="text/html", body=content_picker_templates.html)
+
+        page.route("**/patcher/campaigns", applied)
+        loc("dialog[open] .p-main").click()
+        assert sent == [{"rates": ["stamina=0", "memoir=0", "main=2000", "dream=1000"]}]
+        page.goto("http://bunker.test/patcher?message=Applied#campaigns")
+        loc(".cc-presets").wait_for()
+
     @pytest.mark.parametrize(("width", "height"), [(1280, 720), (390, 844), (845, 395)])
     def test_variation_summon_images_and_dates(self, picker, width, height):
         page = picker.open(width=width, height=height, bonus=True)

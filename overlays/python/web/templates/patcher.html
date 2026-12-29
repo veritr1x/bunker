@@ -531,7 +531,10 @@
       const links = el("div"); links.id = "cp-paired"; links.setAttribute("aria-live", "polite"); box.append(links);
     }
     const wrap = el("div", "tiles " + (k === "summons" ? "wide" : "tall")); box.append(wrap);
-    const shown = () => { const q = (filter[k] || "").toLowerCase(); return D.catalogue[k].filter(r => !q || r.name.toLowerCase().includes(q)); };
+    const shown = () => {
+      const q = (filter[k] || "").toLowerCase();
+      return D.catalogue[k].filter(r => !q || r.name.toLowerCase().includes(q) || r.alias?.toLowerCase().includes(q));
+    };
     const fillTiles = () => {
       wrap.replaceChildren();
       for (const r of [...shown()].sort((a, b) => (chosen[k].has(b.id) - chosen[k].has(a.id)) || a.name.localeCompare(b.name))) {
@@ -552,6 +555,7 @@
         const foot = el("div", "tile-foot");
         const tick = el("span", "row-checkbox"); tick.append(cb);
         const name = el("label", "tile-name"); name.htmlFor = id; name.append(el("span", "", r.name));
+        if (k === "bonus" && r.alias) foot.classList.add("stacked");
         if (r.runLabel) name.title = r.name;
         const more = el("details", "info"); const sum = el("summary", "", "i"); sum.setAttribute("aria-label", MSG.contains);
         sum.onclick = e => { e.preventDefault(); popup(k, r); }; more.append(sum, el("div"));
@@ -615,6 +619,140 @@
   }
 </script>
 {% endif %}
+{% endif %}
+{% if campaigns is defined %}
+{% set group_titles = {
+  "quests":t("pods.campaign.drops"), "scoped":t("pods.campaign.scoped"), "items":t("pods.campaign.items"),
+  "general":t("pods.campaign.general"), "element":t("pods.campaign.target_element"), "character":t("pods.campaign.target_character"),
+  "costume":t("pods.campaign.target_costume"), "weapon":t("pods.campaign.target_weapon")
+} %}
+{% if new_design %}
+<script type="application/json" id="campaign-data">{{ {
+  "rows": campaigns, "availability": t("pods.campaign.availability"), "tab": t("pods.campaign.tab"),
+  "groups": group_titles,
+  "sections": [t("pods.campaign.quests"), t("pods.campaign.enhancements"), t("pods.campaign.welcome")],
+  "player": welcome|default(none), "noPlayer": t("pods.campaign.no_player"), "start": t("pods.campaign.start"),
+  "stop": t("pods.campaign.stop"), "manual": t("pods.campaign.manual"), "natural": t("pods.campaign.natural"),
+  "until": t("pods.campaign.until"), "previewUntil": t("pods.campaign.preview_until"), "inactive": t("pods.campaign.inactive"),
+  "benefits": t("pods.campaign.benefits"), "stamps": t("pods.campaign.stamps"), "stampInfo": t("pods.campaign.stamp_info"),
+  "gifts": t("pods.campaign.gifts"), "giftInfo": t("pods.campaign.gift_info"), "claim": t("pods.campaign.claim"),
+  "claimed": t("pods.campaign.claimed"), "tier": t("pods.campaign.tier"), "who": t("pods.campaign.player"),
+  "pending": t("pods.campaign.pending"), "once": t("pods.campaign.once"), "startInfo": t("pods.campaign.start_info"),
+  "stopInfo": t("pods.campaign.stop_info"), "filter": t("pods.campaign.filter"), "search": t("pods.campaign.search"),
+  "count": t("pods.campaign.count"), "gold": t("pods.campaign.gold_rate"), "empty": t("pods.campaign.no_results"),
+  "default": t("pods.campaign.default"),
+  "preset": t("pods.campaign.preset"), "allOff": t("pods.campaign.all_off"), "custom": t("pods.visual.mods.custom"),
+  "scope": t("pods.campaign.scope"),
+  "on": t("pods.campaign.on", active="{active}", total="{total}"), "changed": t("pods.campaign.changed", n="{n}"),
+  "stamina": t("pods.campaign.stamina_example"), "memoir": t("pods.campaign.memoir_example"),
+  "glorious": t("pods.campaign.glorious_rate"), "drop": t("pods.campaign.rate"),
+  "base": t("pods.campaign.base"), "with": t("pods.campaign.with"), "discard": t("pods.campaign.discard"),
+  "review": t("pods.campaign.review"), "apply": t("pods.campaign.apply"),
+  "calendar": t("pods.campaign.calendar"), "unavailable": t("pods.campaign.unavailable")
+}|tojson }}</script>
+{% endif %}
+<section id="campaigns">
+  <h2 class="bracket-header" data-toc>{{ t("pods.campaign.tab") }}</h2>
+  {% if campaigns %}
+  <form action="/patcher/campaigns" method="post" class="panel" data-busy>
+    <p class="note">{{ t("pods.campaign.calendar") if calendar else t("pods.campaign.scope") }}</p>
+    {% if new_design %}
+    {% for row in campaigns %}<input type="hidden" name="rates" value="{{ row.key }}={{ row.current }}">{% endfor %}
+    {% else %}
+    {% for key, heading in group_titles.items() %}
+    <details {% if loop.first %}open{% endif %}>
+    <summary>{{ heading }}</summary>
+    {% for row in campaigns if row.group == key %}
+    <label class="setting">
+      <span>{{ row.name }}{{ info(row.info) }}</span>
+      <select name="rates" data-default="{{ row.default }}" {% if calendar %}disabled{% endif %}>
+        {% for rate in row.rates %}
+        <option value="{{ row.key }}={{ rate }}" {% if rate == row.current %}selected{% endif %}>{{ row.labels[loop.index0] }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endfor %}
+    </details>
+    {% endfor %}
+    {% endif %}
+    {% if not calendar %}
+    <div class="actions">
+      <button type="button" class="secondary" data-preset="default">{{ t("pods.campaign.default") }}</button>
+      <button type="button" class="secondary" data-preset="off">{{ t("pods.campaign.all_off") }}</button>
+      <button type="reset" class="secondary">{{ t("pods.campaign.discard") }}</button>
+      <button type="submit">{{ t("pods.campaign.apply") }}</button>
+      <span class="busy-note" hidden>{{ t("pods.patcher.applying") }}</span>
+    </div>
+    {% endif %}
+  </form>
+  {% if not new_design and not calendar %}
+  <script>
+    document.querySelectorAll("#campaigns select[name=rates]").forEach(field => {
+      field.onchange = () => {
+        const [key, value] = field.value.split("=");
+        if (value === "0") return;
+        for (const other of field.form.querySelectorAll("select")) {
+          const name = other.value.split("=")[0];
+          if ((key === "stamina" && name.startsWith("stamina_")) || (key.startsWith("stamina_") && name === "stamina")) other.value = name + "=0";
+        }
+      };
+    });
+    document.querySelectorAll("#campaigns [data-preset]").forEach(button => {
+      button.onclick = () => {
+        for (const field of button.form.querySelectorAll("select")) {
+          field.value = field.value.split("=")[0] + "=" + (button.dataset.preset === "off" ? 0 : field.dataset.default);
+        }
+      };
+    });
+  </script>
+  {% endif %}
+  {% else %}
+  <p class="note">{{ t("pods.campaign.unavailable") }}</p>
+  {% endif %}
+  <h3 id="welcome">{{ t("pods.campaign.welcome") }}</h3>
+  {% if welcome %}
+  <form action="/patcher/welcome" method="post" class="panel" data-busy {% if not new_design %}onsubmit="this.elements.choice.value=event.submitter.value"{% endif %}>
+    <input type="hidden" name="user" value="{{ welcome.user }}">
+    <input type="hidden" name="since" value="{{ welcome.since }}">
+    <input type="hidden" name="choice">
+    {% if new_design %}
+    <button type="submit">{{ t("common.apply") }}</button>
+    {% else %}
+    <strong>{{ welcome.name }} · #{{ welcome.user }}</strong>
+    <p>{{ (t("pods.campaign.manual") if welcome.manual else t("pods.campaign.natural")) if welcome.active else t("pods.campaign.inactive") }}
+      · {{ t("pods.campaign.until") if welcome.active else t("pods.campaign.preview_until") }} <time id="welcome-end"></time></p>
+    <script>document.getElementById("welcome-end").textContent=new Date({{ welcome.end|tojson }}).toLocaleString(document.documentElement.lang||undefined)</script>
+    <p>{{ t("pods.campaign.benefits") }}</p>
+    <p>{{ t("pods.campaign.stamps") }} · {{ welcome.stamps }}/5 · {{ t("pods.campaign.stamp_info") }}</p>
+    <fieldset {% if calendar %}disabled{% endif %}>
+      {% if welcome.manual or not welcome.active %}
+      <p>{{ t("pods.campaign.stop_info") if welcome.manual else t("pods.campaign.start_info") }}</p>
+      <button type="submit" value="{{ 'stop' if welcome.manual else 'start' }}">{{ t("pods.campaign.stop") if welcome.manual else t("pods.campaign.start") }}</button>
+      {% endif %}
+      <h4>{{ t("pods.campaign.gifts") }}</h4>
+      <p>{{ t("pods.campaign.gift_info") }}</p>
+      {% for package in welcome.packages %}
+      <details>
+        <summary>{{ package.name }}{% if package.claimed %} · {{ t("pods.campaign.claimed") }}{% endif %}</summary>
+        {% for tier in package.tiers if not package.claimed or tier.selected %}
+        <details>
+          <summary>{{ tier.name }}</summary>
+          <ul>{% for item,n in tier["items"] %}<li>{{ item }} × {{ n }}</li>{% endfor %}</ul>
+          {% if not package.claimed %}
+          <button type="submit" value="{{ tier.value }}" onclick="return confirm({{ t('pods.campaign.once')|tojson|forceescape }})">{{ t("pods.campaign.claim") }}</button>
+          {% endif %}
+        </details>
+        {% endfor %}
+      </details>
+      {% endfor %}
+    </fieldset>
+    {% endif %}
+    <span class="busy-note" hidden>{{ t("pods.patcher.applying") }}</span>
+  </form>
+  {% else %}
+  <p class="note">{{ t("pods.campaign.no_player") }}</p>
+  {% endif %}
+</section>
 {% endif %}
 {% if home_placements %}
 <details class="panel" id="jp-home-banners">
