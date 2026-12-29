@@ -2630,13 +2630,13 @@ index 620500a4b8c594a9a528a938f9592483ad780154..b38f06aaf68017361d4dfd7546ed7510
 +	g.IsUserGachaUnlock = gachaUnlockedFor(entry, &user)
 +	g.GachaPricePhase = buildProtoPricePhases(entry, bs, &user)
 +	if mode, ok := g.GachaMode.(*pb.Gacha_GachaModeBoxComposition); ok && len(entry.BoxContents) > 0 {
-+		// The box runs out: Reset once its targets are drawn; no 10 draws when fewer are left.
++		// Limit continuous summons to complete batches in this month's box.
 +		box := gacha.Box(&user, entry, gametime.NowMillis())
 +		mode.GachaModeBoxComposition.IsAlreadyDrawn = box.Drawn > 0
 +		mode.GachaModeBoxComposition.IsResettableByDrawingAllTargets = true
 +		mode.GachaModeBoxComposition.IsCurrentBoxResettable = box.Left == 0 || box.TargetsDrawn
-+		mode.GachaModeBoxComposition.IsHideMultipleDrawButton = box.Left < model.PremiumMultiPullCount
-+		mode.GachaModeBoxComposition.PromotionGachaOddsItem = boxPromotionItems(entry, &user)
++		mode.GachaModeBoxComposition.IsHideMultipleDrawButton = chapterDrawOptions(g.GachaPricePhase, box.Left, user.ConsumableItems)
++		mode.GachaModeBoxComposition.PromotionGachaOddsItem = boxPromotionItems(entry, box)
 +	}
 +	prizeBoxMode(g, entry, bs) // Mama's Dream: the prizes' stock
 +	eventSummonLink(g, entry)  // event summons: the run that is on
@@ -2726,7 +2726,7 @@ index 620500a4b8c594a9a528a938f9592483ad780154..b38f06aaf68017361d4dfd7546ed7510
  		}
  
  		phases = append(phases, &pb.GachaPricePhase{
-@@ -569,7 +635,34 @@ func buildProtoPricePhases(entry store.GachaCatalogEntry, bs *store.GachaBannerS
+@@ -569,7 +635,28 @@ func buildProtoPricePhases(entry store.GachaCatalogEntry, bs *store.GachaBannerS
  		})
  	}
  
@@ -2737,24 +2737,18 @@ index 620500a4b8c594a9a528a938f9592483ad780154..b38f06aaf68017361d4dfd7546ed7510
 +// boxPromotionItems are the "Featured Items" of a box summon: its rarest
 +// items (the targets first), each with how many the box holds and how many
 +// the player has drawn from this box.
-+func boxPromotionItems(entry store.GachaCatalogEntry, user *store.UserState) []*pb.GachaOddsItem {
++func boxPromotionItems(entry store.GachaCatalogEntry, box gacha.BoxState) []*pb.GachaOddsItem {
 +	const shown = 4
-+	box := gacha.Box(user, entry, gametime.NowMillis())
-+	drew := user.Gacha.BannerStates[entry.GachaId].BoxDrewCounts
 +	out := make([]*pb.GachaOddsItem, 0, shown)
 +	for i, c := range entry.BoxContents { // rarest first
 +		if i == shown {
 +			break
 +		}
-+		n := drew[c.PossessionId]
-+		if box.Drawn == 0 {
-+			n = 0 // refilled this month
-+		}
 +		out = append(out, &pb.GachaOddsItem{
 +			GachaItem:        &pb.GachaItem{PossessionType: c.PossessionType, PossessionId: c.PossessionId, Count: 1, PromotionOrder: int32(i + 1)},
 +			GachaItemBonus:   &pb.GachaItem{},
 +			MaxDrawableCount: c.Count,
-+			DrewCount:        n,
++			DrewCount:        c.Count - box.LeftOf(c),
 +			IsTarget:         c.IsTarget,
 +		})
 +	}

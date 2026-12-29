@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"lunar-tear/server/internal/bunkertext"
+	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
@@ -41,6 +42,61 @@ func TestBoxSummonInfoIsNotEmpty(t *testing.T) {
 	}
 }
 
+func TestChapterBoxPageShowsCurrentMonth(t *testing.T) {
+	holder, users := harness(t)
+	previous, previousUsers := bunkerHolder, webUsers
+	bunkerHolder, webUsers = holder, users
+	t.Cleanup(func() { bunkerHolder, webUsers = previous, previousUsers })
+	setClock(t, 1_800_000_000_000)
+	archiveText(t, map[string]string{"material.name.321101": "Recalling Light: Rion", "material.name.322002": "Zenith's Brilliance"})
+	u := &users.user
+	u.EnsureMaps()
+	u.Ext.BoxMonth = map[int32]int64{}
+	for _, entry := range holder.Get().GachaEntries {
+		if len(entry.BoxContents) == 0 {
+			continue
+		}
+		id := entry.GachaId
+		url := fmt.Sprintf("/web/en/gacha/box?gachaId=%d&nowPlayingId=%d", id, id)
+		var total int32
+		draws := map[int32]int32{}
+		for _, c := range entry.BoxContents {
+			total += c.Count
+			draws[c.PossessionId] = c.Count
+		}
+		last := entry.BoxContents[len(entry.BoxContents)-1].PossessionId
+		if id == model.ChapterGachaIdBase {
+			last = 321101
+		}
+		draws[last]--
+		u.Ext.BoxMonth[id] = gametime.NowMillis()
+		u.Gacha.BannerStates[id] = store.GachaBannerState{GachaId: id, BoxDrewCounts: draws}
+		page := boxPage(t, url+"&userId=1")
+		if !strings.Contains(page, fmt.Sprintf("1 of %d left", total)) || strings.Count(page, " left") != len(entry.BoxContents)+1 ||
+			strings.Contains(page, "1970/01/01") {
+			t.Fatalf("chapter %d: wrong totals or missing rows: %.1400s", id, page)
+		}
+		if id == model.ChapterGachaIdBase {
+			for _, want := range []string{"Recalling Light: Rion</td><td class=n>1 of 6 left", "Zenith&#39;s Brilliance</td><td class=n>0 of 1 left"} {
+				if !strings.Contains(page, want) {
+					t.Errorf("Dark Memory missing %q", want)
+				}
+			}
+			if strings.Index(page, "Recalling Light: Rion") > strings.Index(page, "Zenith&#39;s Brilliance") {
+				t.Error("remaining item should precede exhausted items")
+			}
+			if unknown := boxPage(t, url); !strings.Contains(unknown, "stock ") || strings.Contains(unknown, " left") {
+				t.Error("reported personal counts without a save")
+			}
+		}
+		u.Ext.BoxMonth[id] -= 40 * 86400000
+		if fresh := boxPage(t, url+"&userId=1"); !strings.Contains(fresh, fmt.Sprintf("%d of %d left", total, total)) ||
+			strings.Contains(fresh, ">0 of ") || len(u.Gacha.BannerStates[id].BoxDrewCounts) == 0 {
+			t.Fatalf("chapter %d: stale or mutated box after rollover", id)
+		}
+	}
+}
+
 // An event summon's box page lists every level's prizes, its targets, the
 // player's level and what is left in it, and the shared prizes; not the
 // premium pool's rates.
@@ -52,8 +108,23 @@ func TestEventSummonBoxPage(t *testing.T) {
 	users.user.Gacha.BannerStates[329001] = store.GachaBannerState{GachaId: 329001, BoxNumber: 2, BoxDrewCounts: map[int32]int32{0: 1}}
 	SetWebUsers(users)
 	defer SetWebUsers(nil)
-	page := boxPage(t, "/web/en/gacha/box?gachaId=329002&nowPlayingId=329002&userId=1")
-	for _, want := range []string{"<h2>Level 1</h2>", "<h2>Level 7", "your level", "0 of 1 left", "target", "<h2>Shared prizes</h2>", "35%"} {
+	entry, _ := resolveGachaId(holder.Get().GachaEntries, 329002)
+	oldNotice := entry.InformationId
+	defer func() { entry.InformationId = oldNotice }()
+	entry.InformationId = 10
+	box, _, _ := masterdata.EventSummonFor(entry.GachaId)
+	archiveText(t, map[string]string{"gacha.title." + box.Assets[1]: "Event Level Two"})
+	SetNotices(NewNotices(writeNoticePack(t), func() int64 { return 5_000 }))
+	defer SetNotices(nil)
+	r := httptest.NewRequest("GET", "/web/en/gacha/box?gachaId=329001&gachaId=329002&nowPlayingId=329002&userId=1", nil)
+	w := httptest.NewRecorder()
+	(&OctoHTTPServer{}).handleWebAPI(w, r, r.URL.Path)
+	page := w.Body.String()
+	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(page, "informationId=10") ||
+		!strings.Contains(page, "Level 2 · your level · ") || strings.Index(page, "your level") > strings.Index(page, "<h2>Level 1") {
+		t.Fatalf("expected live level 2 first with notice link, got %d %.1400s", w.Code, page)
+	}
+	for _, want := range []string{"<h1>Event Level Two</h1>", "<h2>Level 1</h2>", "<h2>Level 7", "your level", "0 of 1 left", "target", "<h2>Shared prizes</h2>", "35%"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("missing %q in:\n%s", want, page)
 		}

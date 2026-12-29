@@ -25,6 +25,12 @@ func monthStart(now int64) int64 {
 type BoxState struct {
 	Left, Drawn  int32
 	TargetsDrawn bool
+	draws        map[int32]int32
+}
+
+// LeftOf counts the copies still drawable, including after a change in stock.
+func (s BoxState) LeftOf(c store.GachaBoxContent) int32 {
+	return max(0, c.Count-s.draws[c.PossessionId])
 }
 
 // refillBox empties the drawn counts of bs when a new month began.
@@ -41,17 +47,21 @@ func refillBox(user *store.UserState, entry store.GachaCatalogEntry, bs *store.G
 
 // Box reports the player's box of entry (without refilling it).
 func Box(user *store.UserState, entry store.GachaCatalogEntry, now int64) BoxState {
-	bs := user.Gacha.BannerStates[entry.GachaId]
-	fresh := user.Ext.BoxMonth[entry.GachaId] < monthStart(now)
+	return ChapterBox(entry, user.Gacha.BannerStates[entry.GachaId], user.Ext.BoxMonth[entry.GachaId], now)
+}
+
+// ChapterBox is the same monthly snapshot for the draw buttons and the info
+// page. Reading it never resets the save, even on the first visit of a month.
+func ChapterBox(entry store.GachaCatalogEntry, bs store.GachaBannerState, month, now int64) BoxState {
 	st := BoxState{TargetsDrawn: true}
+	if month >= monthStart(now) {
+		st.draws = bs.BoxDrewCounts
+	}
 	for _, c := range entry.BoxContents {
-		drew := bs.BoxDrewCounts[c.PossessionId]
-		if fresh {
-			drew = 0
-		}
-		st.Left += c.Count - drew
-		st.Drawn += drew
-		if c.IsTarget && drew < c.Count {
+		left := st.LeftOf(c)
+		st.Left += left
+		st.Drawn += c.Count - left
+		if c.IsTarget && left > 0 {
 			st.TargetsDrawn = false
 		}
 	}

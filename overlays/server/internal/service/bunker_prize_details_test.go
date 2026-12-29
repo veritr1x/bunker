@@ -314,12 +314,11 @@ func TestPrizeBoxLinesShowTheStockLeft(t *testing.T) {
 
 // The prize details list each level's own unlimited prizes under it.
 func TestEventBoxDetailsListTheLevelsUnlimitedPrizes(t *testing.T) {
-	SetWebUsers(nil)
-	r := httptest.NewRequest("GET", "/web/en/gacha-details?gachaId=1", nil)
+	text := &gameText{lang: "en", words: bunkertext.For("en")}
 	level := masterdata.EventLevel{Chance: 0.35, Items: []masterdata.BoxPrize{{Type: 6, Id: 1, Count: 1, Stock: 1}}}
-	plain := eventBoxHTML(r, &gameText{lang: "en", words: bunkertext.For("en")}, masterdata.EventSummon{Base: 1, Levels: []masterdata.EventLevel{level}})
+	plain := eventBoxHTML(text, masterdata.EventSummon{Base: 1, Levels: []masterdata.EventLevel{level}}, store.GachaBannerState{}, false)
 	level.Unlimited = []masterdata.BoxPrize{{Type: 5, Id: 300001, Count: 1}}
-	page := eventBoxHTML(r, &gameText{lang: "en", words: bunkertext.For("en")}, masterdata.EventSummon{Base: 1, Levels: []masterdata.EventLevel{level}})
+	page := eventBoxHTML(text, masterdata.EventSummon{Base: 1, Levels: []masterdata.EventLevel{level}}, store.GachaBannerState{}, false)
 	if strings.Count(page, "<tr>")-strings.Count(plain, "<tr>") != 1 || strings.Count(page, "unlimited")-strings.Count(plain, "unlimited") != 1 {
 		t.Fatalf("level unlimited prizes missing:\n%s", page)
 	}

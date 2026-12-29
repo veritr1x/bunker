@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/database"
 	"lunar-tear/server/internal/gacha"
 	"lunar-tear/server/internal/gametime"
@@ -14,6 +15,81 @@ import (
 	"lunar-tear/server/internal/store/sqlite"
 	"lunar-tear/server/migrations"
 )
+
+func TestChapterBoxButtonLimits(t *testing.T) {
+	for _, tc := range []struct {
+		left, tickets int32
+		hide          bool
+	}{
+		{356, 400, false}, {100, 124, false}, {99, 124, true},
+		{56, 174, true}, {56, 55, false}, {10, 124, true}, {6, 124, true},
+		{1, 124, true}, {0, 124, true},
+	} {
+		one := &pb.GachaPricePhase{PriceId: 2002, DrawCount: 1, IsEnabled: true}
+		ten := &pb.GachaPricePhase{PriceId: 2002, DrawCount: 10, IsEnabled: true}
+		hide := chapterDrawOptions([]*pb.GachaPricePhase{one, ten}, tc.left, map[int32]int32{2002: tc.tickets})
+		if hide != tc.hide || one.EachMaxExecCount != min(tc.left, 100) || ten.EachMaxExecCount != min(tc.left/10, 10) ||
+			one.IsEnabled != (tc.left > 0) || ten.IsEnabled != (tc.left >= 10) {
+			t.Errorf("%d prizes, %d tickets: hide=%t, single=%v, ten=%v", tc.left, tc.tickets, hide, one, ten)
+		}
+	}
+}
+
+// The client sends a 100-pull as successive calls on the single-ticket phase.
+// With 56 prizes and 174 tickets it can finish five tens and one six.
+func TestDarkMemoryContinuousDraws(t *testing.T) {
+	holder, users := harness(t)
+	const id = model.ChapterGachaIdBase
+	entry := findCatalogEntry(holder.Get().GachaEntries, id)
+	if entry == nil || entry.UnlockConditionType != model.GachaUnlockDarkMemories {
+		t.Fatal("missing Dark Memory box")
+	}
+	setClock(t, 1_800_000_000_000)
+	u := &users.user
+	u.EnsureMaps()
+	u.Tutorials[int32(model.TutorialTypeEndContents)] = store.TutorialProgressState{ProgressPhase: model.TutorialPhaseEndContentsFirst}
+	one := entry.PricePhases[0]
+	total := gacha.Box(u, *entry, gametime.NowMillis()).Left
+	u.ConsumableItems[one.PriceId] = total - 56 + 174
+	handler := holder.Get().GachaHandler
+	if _, err := handler.HandleDraw(u, *entry, one.PhaseId, total-56); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewGachaServiceServer(users, users, holder)
+	ctx := context.Background()
+	resp, err := svc.GetGacha(ctx, &pb.GetGachaRequest{GachaId: []int32{id}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := resp.Gacha[id]
+	for left := int32(56); ; {
+		if g == nil || !g.GetGachaModeBoxComposition().IsHideMultipleDrawButton ||
+			g.GachaPricePhase[0].EachMaxExecCount != left || g.GachaPricePhase[0].IsEnabled != (left > 0) ||
+			u.ConsumableItems[one.PriceId] != 118+left {
+			t.Fatalf("%d left, %d tickets, next summon %v", left, u.ConsumableItems[one.PriceId], g)
+		}
+		if left == 0 {
+			break
+		}
+		if left == 6 {
+			if _, err := handler.HandleDraw(u, *entry, one.PhaseId, 10); err == nil || u.ConsumableItems[one.PriceId] != 124 {
+				t.Fatal("a stale ten-draw should fail before charging")
+			}
+		}
+		n := min(left, 10)
+		draw, err := svc.Draw(ctx, &pb.DrawRequest{GachaId: id, GachaPricePhaseId: one.PhaseId, ExecCount: n})
+		if err != nil || len(draw.GachaResult) != int(n) {
+			t.Fatalf("draw %d with %d left: %v, %v", n, left, draw, err)
+		}
+		left -= n
+		g = draw.NextGacha
+	}
+	reset, err := svc.ResetBoxGacha(ctx, &pb.ResetBoxGachaRequest{GachaId: id})
+	if err != nil || reset.Gacha.GetGachaModeBoxComposition().IsHideMultipleDrawButton ||
+		reset.Gacha.GachaPricePhase[0].EachMaxExecCount != 100 || !reset.Gacha.GachaPricePhase[0].IsEnabled {
+		t.Fatalf("after refill: %v, %v", reset, err)
+	}
+}
 
 func TestChapterSummonBox(t *testing.T) {
 	holder, users := harness(t)

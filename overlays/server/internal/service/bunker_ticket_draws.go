@@ -15,6 +15,27 @@ import (
 // (GachaConfirmationDialogPresenter.SetExecuteCountToggle).
 const ticketDrawBatch int32 = 10
 
+// The box screen uses the one-ticket phase for all three buttons. It sends
+// up to ten requests of ten, even when fewer than ten prizes remain. Tell
+// the native UI how many executions fit in one confirmation. Older clients
+// can only hide both continuous buttons, so don't offer an unsafe sequence.
+func chapterDrawOptions(phases []*pb.GachaPricePhase, left int32, items map[int32]int32) (hideMultiple bool) {
+	const maxSequence = 100
+	hideMultiple = left < 2
+	for _, p := range phases {
+		if p.DrawCount <= 0 || p.DrawCount > left {
+			p.IsEnabled = false
+			p.EachMaxExecCount = 0
+			continue
+		}
+		p.EachMaxExecCount = min(maxSequence, left) / p.DrawCount
+		if p.DrawCount == 1 && items[p.PriceId] > p.EachMaxExecCount && left < maxSequence {
+			hideMultiple = true // The game caps by tickets alone. Native UI supplies the smaller buttons.
+		}
+	}
+	return hideMultiple
+}
+
 // ticketDraws shows a regular premium summon's Premium Summon Ticket draw.
 // The game fills its draw buttons by position (GachaTopScreenPresenter.
 // SetupGachaButtons): a daily summon's first option, then the next option if

@@ -27,12 +27,12 @@ import (
 // archivePaths are where Bunker's Archive keeps its database, which holds the
 // game's English text (banner, costume and weapon names): Android
 // files/archive next to files/saves, iOS Library/Application Support/LunarArchive
-// beside Documents/saves. Without it, the details page shows ids instead of names.
+// beside Documents/saves. Desktop can also use the extracted Pod Programs names.
 var archivePaths []string
 
 // SetArchiveRoot finds the Archive database from the save folder.
 func SetArchiveRoot(dataRoot string) {
-	desktopConsumablesPath = filepath.Join(dataRoot, "..", "pods", "names", "consumables.json")
+	desktopNamesDir = filepath.Join(dataRoot, "..", "pods", "names")
 	archivePaths = []string{
 		filepath.Join(dataRoot, "..", "archive", "archive.db"),
 		filepath.Join(dataRoot, "..", "..", "Library", "Application Support", "LunarArchive", "archive.db"),
@@ -47,7 +47,7 @@ type gameText struct {
 
 	missions []missionName // mission names in English and lang, read once for missionText
 
-	desktopConsumables map[string]string
+	desktopNames map[string]map[string]string
 }
 
 func openGameText() *gameText { return openGameTextIn("en") }
@@ -87,7 +87,7 @@ func (t *gameText) text(key string) string {
 			return v
 		}
 	}
-	return t.desktopConsumableName(key)
+	return t.desktopName(key)
 }
 
 func (t *gameText) costumeName(id int32) string {
@@ -448,7 +448,22 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 		writeHTML(w, b.String())
 		return
 	}
-	title := resolveSummonTitle(t, *entry)
+	if entry.GachaModeType == model.GachaModeBox {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	event, _, isEvent := masterdata.EventSummonFor(entry.GachaId)
+	var state store.GachaBannerState
+	var known bool
+	titleEntry := *entry
+	if isEvent {
+		// The URL lists all the levels starting at level one. Name the
+		// current level using the same save snapshot as the prize table.
+		state, _, known = summonBox(r, event.Base)
+		if level := min(int(gacha.EventLevel(state)), len(event.Levels)); known && level > 0 && level <= len(event.Assets) {
+			titleEntry.BannerAssetName = event.Assets[level-1]
+		}
+	}
+	title := resolveSummonTitle(t, titleEntry)
 	if entry.GachaId == masterdata.AllInOneID && pool != nil && len(pool.AllInOne) > 0 && serveAllInOne(w, r, t, title, pool, lang) {
 		return
 	}
@@ -457,10 +472,13 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 		ticket = ticket || (p.PriceType == model.PriceTypeConsumableItem && p.Price > 0)
 	}
 	period := periodHTML(words, *entry, ticket)
+	if len(entry.BoxContents) > 0 {
+		period = "" // The monthly refill is documented with the prizes. Chapter entries have no dates.
+	}
 	if masterdata.IsMamaChoice(entry.GachaId) {
 		period += "<p>" + say("ingame.summons.choice_info", nil) + "</p>"
 	}
-	if _, _, ok := masterdata.EventSummonFor(entry.GachaId); ok {
+	if isEvent {
 		period = eventPeriodHTML(words, masterdata.EventSummonRuns(entry.GachaId), gametime.NowMillis())
 	}
 	var names campaignNames
@@ -535,8 +553,8 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 		writeHTML(w, b.String())
 		return
 	}
-	if box, _, ok := masterdata.EventSummonFor(entry.GachaId); ok {
-		b.WriteString(eventBoxHTML(r, t, box))
+	if isEvent {
+		b.WriteString(eventBoxHTML(t, event, state, known))
 		b.WriteString("</body></html>")
 		writeHTML(w, b.String())
 		return
@@ -561,27 +579,8 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 		b.WriteString("</p>")
 	}
 	if len(entry.BoxContents) > 0 {
-		names := map[int32]string{}
-		for _, m := range table[masterdata.EntityMMaterial]("m_material") {
-			names[m.MaterialId] = t.text(fmt.Sprintf("material.name.%d%03d", m.AssetCategoryId, m.AssetVariationId))
-		}
-		total := int32(0)
-		for _, c := range entry.BoxContents {
-			total += c.Count
-		}
-		fmt.Fprintf(&b, "<h2>%s</h2><p class=k>%s</p><table>", say("ingame.summons.box", nil), escText.Replace(words.Count("ingame.summons.box_info", int64(total), nil)))
-		for _, c := range entry.BoxContents {
-			name := names[c.PossessionId]
-			if name == "" {
-				name = words.T("ingame.summons.material_id", map[string]string{"id": strconv.Itoa(int(c.PossessionId))})
-			}
-			class := ""
-			if c.IsTarget {
-				class = " class=f"
-			}
-			fmt.Fprintf(&b, "<tr><td%s>%s %s</td><td class=n>×%s</td></tr>", class, stars(c.RarityType), esc(name), escText.Replace(words.Number(int64(c.Count))))
-		}
-		b.WriteString("</table></body></html>")
+		b.WriteString(chapterBoxHTML(r, t, *entry))
+		b.WriteString("</body></html>")
 		writeHTML(w, b.String())
 		return
 	}
@@ -669,14 +668,13 @@ func writeHTML(w http.ResponseWriter, page string) {
 	w.Write([]byte(page))
 }
 
-// serveGachaBoxPage is a box summon's "i" button (/web/<lang>/gacha/box): the
-// summon's notice when it has one, else its details. The Rates button opens
-// the same page with tab=Rate, and keeps the details with the prizes.
+// The "i" button uses this route for both box and regular summons. Keep
+// boxes on the live details page, which also links to the original notice.
 func serveGachaBoxPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if q.Get("tab") != "Rate" && bunkerHolder != nil {
 		id, _ := strconv.Atoi(q.Get("gachaId"))
-		if entry, _ := resolveGachaId(bunkerHolder.Get().GachaEntries, int32(id)); entry != nil {
+		if entry, _ := resolveGachaId(bunkerHolder.Get().GachaEntries, int32(id)); entry != nil && entry.GachaModeType != model.GachaModeBox {
 			activeNoticesMu.RLock()
 			n := activeNotices
 			activeNoticesMu.RUnlock()
