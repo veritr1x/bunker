@@ -1,0 +1,26 @@
+diff --git a/server/internal/questflow/quest.go b/server/internal/questflow/quest.go
+--- a/server/internal/questflow/quest.go
++++ b/server/internal/questflow/quest.go
+@@ -417,6 +417,8 @@
+ 		h.recordQuestMissions(user, questId, isVictory, nowMillis)
+ 	}
+ 	ResetBattleStats(user)
++	// Bunker: the story never rests on a won battle (bunker_won_battle.go).
++	h.StepPastWonBattle(user, nowMillis)
+ 	return outcome
+ }
+ 
+diff --git a/server/internal/service/user.go b/server/internal/service/user.go
+--- a/server/internal/service/user.go
++++ b/server/internal/service/user.go
+@@ -100,6 +100,10 @@
+ 	user, err := s.users.UpdateUser(session.UserId, func(user *store.UserState) {
+ 		// Bunker: the save as this version keeps it, before the game reads it (bunker_deck_gaps.go).
+ 		store.RepairOnSignIn(user)
++		if s.holder != nil {
++			// Bunker: a save left on a won battle starts in the field after it (bunker_won_battle.go).
++			s.holder.Get().QuestHandler.StepPastWonBattle(user, nowMillis)
++		}
+ 
+ 		// Measured from the previous login, which is still in LastLoginDatetime.
+ 		if campaigns != nil {

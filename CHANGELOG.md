@@ -4,6 +4,12 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## Unreleased
+
+### Fixes
+
+- Closing the game on a main-story win screen no longer traps the save in that battle. Before, the next start went straight back into the won battle and showed a black screen after every win or retire. Saves already caught this way continue from the field after the battle the next time you sign in.
+
 ## 2.17.0 (2026-12-29)
 
 ### Choose campaigns and event runs
