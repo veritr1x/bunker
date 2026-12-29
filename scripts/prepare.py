@@ -82,7 +82,8 @@ def write_calendar_summons(server, path):
     fields = ("id", "asset", "start", "end", "pair", "jp_start", "jp_end", "jp_pair", "global_only")
     offers = []
     for row in rules["new"]:
-        if not row.get("prizes") and all(step["cur"] == "ticket" for step in row["steps"]):
+        # Skip permanent ticket draws. Mama's Choice has two dated ticket windows.
+        if row.get("end", 0) >= 4102444799000 and not row.get("prizes") and all(step["cur"] == "ticket" for step in row["steps"]):
             continue
         info = {k: row[k] for k in fields if row.get(k)}
         if row.get("retired_jumpstart"):

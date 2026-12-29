@@ -80,6 +80,13 @@ static const FilterTitle *filter_title(const char *key) {
     return NULL;
 }
 
+static const FilterTitle *filter_run_title(const char *key, int id) {
+    if (strcmp(key,"confirm_weapon")) return filter_title(key);
+    char run[40];
+    snprintf(run,sizeof run,"confirm_weapon#%d",id);
+    return filter_title(run);
+}
+
 static void filter_lower(char *text) {
     for (; *text; text++) *text = (char)tolower((unsigned char)*text);
 }

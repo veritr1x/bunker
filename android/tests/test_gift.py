@@ -7,6 +7,8 @@ import json
 import re
 import sqlite3
 from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import urlparse
 
 import android_gift as gift
 import bunker_text
@@ -20,6 +22,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 DAY = 86_400_000
 NOW = 1_700_000_000_000
+DREAM_NAME = "Mama's Dream Summons Ticket"
+DREAM_TICKETS = {6064: "2.5 Year Anniversary", 6069: "Year-End", 6072: "3rd Anniversary"}
 
 
 def rec(i, name, **kw):
@@ -33,6 +37,9 @@ NAMES = {
         rec(3007, "Event Small Stamina Boost", ConsumableItemType=300, ConsumableItemTermId=1),
         rec(3008, "Event Small Stamina Boost", ConsumableItemType=300, ConsumableItemTermId=2),
         rec(3009, "Event Small Stamina Boost", ConsumableItemType=300, ConsumableItemTermId=3),
+        rec(6064, DREAM_NAME, ConsumableItemType=200, ConsumableItemTermId=1),
+        rec(6069, DREAM_NAME, ConsumableItemType=200, ConsumableItemTermId=2),
+        rec(6072, DREAM_NAME, ConsumableItemType=200, ConsumableItemTermId=3),
         rec(8501, "Shard (Weekly Summons A)", ConsumableItemType=120, ConsumableItemTermId=0),
         rec(8546, "Shard (Weekly Summons A)", ConsumableItemType=120, ConsumableItemTermId=0),
         rec(9, "Hidden", ConsumableItemType=200, ConsumableItemTermId=0, name_found=False),
@@ -126,6 +133,75 @@ class TestCatalog(GameData):
         (stamina,) = self.group("Everyday", "Stamina", now=NOW + 600 * DAY)
         assert stamina.possession_id == 3009
 
+    @pytest.mark.parametrize("now", [NOW, NOW + 600 * DAY])
+    def test_dream_tickets_keep_all_three_boxes_regardless_of_dates(self, now):
+        tickets = self.group("Summoning", "Summon tickets", now=now)
+        assert [(e.possession_id, e.name) for e in tickets] == [
+            (1002, "Premium Summon Ticket"),
+            *[(ident, f"{event} · {DREAM_NAME}") for ident, event in DREAM_TICKETS.items()],
+        ]
+        assert all(r["name"] == DREAM_NAME for r in gift._names("consumables") if r["id"] in DREAM_TICKETS)
+
+    @pytest.mark.parametrize(
+        ("name", "first", "second"),
+        [
+            ("The Dawn Summon Ticket", (1020, "The Sun I"), (1029, "The Sun IV")),
+            ("Noontide Summon Ticket", (1021, "The Sun II"), (1030, "The Sun V")),
+            ("Twilight Summon Ticket", (1022, "The Sun III"), (1031, "The Sun VI")),
+            ("The Gloaming Summon Ticket", (1026, "The Moon I"), (1023, "The Moon IV")),
+            ("Eventide Summon Ticket", (1027, "The Moon II"), (1024, "The Moon V")),
+            ("Daybreak Summon Ticket", (1028, "The Moon III"), (1025, "The Moon VI")),
+            ("Mama's Choice Summon Ticket", (1201, "Happy Home"), (1202, "The Sun and the Moon")),
+            ("Parrah-Noya Bronze Summons Ticket", (6029, "Run 1"), (6042, "Run 2")),
+            ("Parrah-Noya Silver Summons Ticket", (6030, "Run 1"), (6043, "Run 2")),
+            ("Parrah-Noya Gold Summons Ticket", (6031, "Run 1"), (6044, "Run 2")),
+        ],
+    )
+    def test_ticket_pairs_keep_both_draws(self, name, first, second):
+        records = [
+            rec(ident, name, ConsumableItemType=200, ConsumableItemTermId=term if ident >= 1201 else 0)
+            for term, (ident, _) in enumerate((first, second), 1)
+        ]
+        (config.NAMES_DIR / "consumables.json").write_text(json.dumps({"records": records}))
+        expected = {ident: f"{prefix} · {name}" for ident, prefix in (first, second)}
+        for now in (NOW - 35 * DAY, NOW, NOW + 600 * DAY):
+            tickets = self.group("Summoning", "Summon tickets", now=now)
+            assert {e.possession_id: e.name for e in tickets} == expected
+        assert {i: gift._name(gift.CONSUMABLE, i) for i in expected} == expected
+        assert all(r["name"] == name for r in gift._names("consumables"))
+
+    def test_original_variation_tickets_keep_run_labels(self):
+        names = {
+            1007: "A. Dynast Summon Ticket",
+            6001: "B. Resentful Witch Summon Ticket",
+            6055: "Aurora Dynast: Bronze Summons Ticket",
+            6061: "B. Resentful Witch: Bronze Summons Ticket",
+        }
+        records = [rec(i, name, ConsumableItemType=200, ConsumableItemTermId=1) for i, name in names.items()]
+        (config.NAMES_DIR / "consumables.json").write_text(json.dumps({"records": records}))
+        expected = {i: f"Run 1 · {name}" if i in (1007, 6001) else name for i, name in names.items()}
+        for now in (NOW - 35 * DAY, NOW, NOW + 600 * DAY):
+            tickets = self.group("Summoning", "Summon tickets", now=now)
+            assert {e.possession_id: e.name for e in tickets} == expected
+        assert {i: gift._name(gift.CONSUMABLE, i) for i in names} == expected
+        assert {r["id"]: r["name"] for r in gift._names("consumables")} == names
+
+    def test_sellable_coins_move_to_currency_only(self):
+        coins = ["Bronze Coin", "Silver Coin", "Gold Coin", "Small Bag of Coins", "Medium Bag of Coins", "Large Bag of Coins"]
+        records = [
+            rec(2, "Medal", ConsumableItemType=110),
+            rec(1004, "Silver Premium Summon Ticket", ConsumableItemType=200),
+            *(rec(i, name, ConsumableItemType=200) for i, name in enumerate(coins, 5001)),
+            rec(6030, "Parrah-Noya Silver Summons Ticket", ConsumableItemType=200),
+        ]
+        (config.NAMES_DIR / "consumables.json").write_text(json.dumps({"records": records}))
+        currency = self.group("Currency", "Medals & coins")
+        assert [(e.possession_type, e.possession_id, e.name) for e in currency] == [
+            (gift.CONSUMABLE, 2, "Medal"),
+            *((gift.CONSUMABLE, i, name) for i, name in enumerate(coins, 5001)),
+        ]
+        assert [e.possession_id for e in self.group("Summoning", "Summon tickets")] == [1004, 6030]
+
     def test_weapons_only_from_the_collection(self):
         names = sorted(e.name for e in self.group("Collection", "Weapons"))
         assert names == ["Iron Blade", "Solitary Pistol (Fire)", "Solitary Pistol (Water)"]
@@ -190,6 +266,16 @@ class TestSending(GameData):
         assert [(w["possession_type"], w["possession_id"], w["count"]) for w in waiting] == [(5, 100001, 3)]
         assert waiting[0]["name"] == "Small Character Enhancement"
         assert gift.waiting_count(1, now_ms=NOW) == 2  # every unclaimed, unexpired gift
+
+    def test_waiting_dream_tickets_match_the_picker(self):
+        with sqlite3.connect(self.db) as db:
+            db.executemany(
+                "INSERT INTO user_gifts (user_id, user_gift_uuid, possession_type, possession_id, count, description_gift_text_id) "
+                "VALUES (1, ?, 6, ?, 1, 90000)",
+                [(str(ident), ident) for ident in DREAM_TICKETS],
+            )
+        pending = {g["possession_id"]: g["name"] for g in gift.waiting(1) if g["possession_type"] == gift.CONSUMABLE}
+        assert pending == {ident: f"{event} · {DREAM_NAME}" for ident, event in DREAM_TICKETS.items()}
 
     def test_send_passes_the_request_to_the_shim(self):
         gift.send(1, 5, 100001, 3)
@@ -294,6 +380,44 @@ class TestPage(TestSending):
         assert debris[30000001]["blocked"] == "Owned"
         assert debris[20100831]["blocked"] == "In Gift Box"
         assert debris[10100834]["blocked"] == ""
+
+    @pytest.mark.parametrize(("width", "height"), [(320, 568), (390, 844), (844, 390), (1280, 720)])
+    def test_gift_search_and_waiting_buttons_clear_the_header(self, page_factory, width, height):
+        web = ROOT / "overlays/python/web"
+        env = jinja2.Environment(loader=jinja2.FileSystemLoader(web / "templates"), autoescape=True)
+        bunker_text.install(env)
+        request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()), state=SimpleNamespace(visual=True), cookies={})
+        html = env.get_template("gift.html").render(
+            request=request, active="gift", user=1, players=[(1, "Test")], cards=gift.page_cards(1), ready=True, waiting=gift.waiting(1)
+        )
+        page = page_factory(viewport={"width": width, "height": height})
+
+        def respond(route):
+            path = urlparse(route.request.url).path
+            if path == "/gift":
+                route.fulfill(body=html, content_type="text/html")
+            elif path.startswith("/static/") and (web / path[1:]).is_file():
+                route.fulfill(path=str(web / path[1:]))
+            else:
+                route.fulfill(json={"room": 10, "rows": {}})
+
+        page.route("**/*", respond)
+        page.goto("http://bunker.test/gift")
+        page.locator(".gf-work").wait_for()
+        if page.locator(".gf-find").is_visible():
+            page.locator(".gf-find").click()
+        page.locator(".gf-work input[type=search]").fill(DREAM_NAME)
+        assert page.locator(".gf-row").count() == 3
+        for waiting in (False, True):
+            if waiting:
+                page.locator(".gf-show").click()
+            page.evaluate("window.scrollTo(0,0)")
+            gaps = page.locator(".gf-back").evaluate("""button => {
+                const rect = button.getBoundingClientRect();
+                return [rect.top - document.querySelector('.v-head').getBoundingClientRect().bottom,
+                        button.parentElement.getBoundingClientRect().bottom - rect.bottom];
+            }""")
+            assert min(gaps) >= 5
 
     def test_costume_copies_require_an_exchange(self):
         with sqlite3.connect(self.db) as db:

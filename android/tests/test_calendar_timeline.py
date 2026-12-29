@@ -205,6 +205,16 @@ class TestEntries:
         assert {42, 411, 491, 492}.issubset(gl)
         assert {42, 411, 491, 492}.issubset(jp)
 
+    def test_mamas_choice_runs_follow_both_calendars(self):
+        for jp in (False, True):
+            for shift in (0, 260 * WEEK):
+                runs = cal.calendar_runs.schedule({}, [], jp, shift, {})
+                assert runs[970010] == ("confirm_weapon", 1660788000000 + shift, 1662861599000 + shift)
+                assert runs[970011] == ("confirm_weapon", 1666058400000 + shift, 1668736799000 + shift)
+                assert 970009 not in runs  # permanent ticket draw
+        assert cal.calendar_runs.run_title(970010, cal.t).startswith("Happy Home · ")
+        assert cal.calendar_runs.run_title(970011, cal.t).startswith("The Sun and the Moon · ")
+
     def test_jp_campaign_placements_replace_inactive_home_and_follow_the_loop(self):
         changeover = 1662688800000
         windows = {

@@ -2,6 +2,7 @@
 .gf-work *,.gf-review * {min-width:0}
 .gf-work .v-search {width:clamp(155px,19vw,325px)}
 .gf-work .p-context-meta {flex:none;flex-wrap:nowrap}
+.gf-work:is(.gf-filtering,.gf-waiting) .p-context {padding-block:8px}
 .gf-note {display:block;color:var(--muted);font:400 var(--fs-small)/1.4 var(--sans);overflow-wrap:anywhere}
 .gf-body {display:grid;grid-template-columns:minmax(165px,1fr) minmax(260px,2.05fr) minmax(285px,1.52fr);gap:var(--p-gap)}
 .gf-waiting .gf-body {grid-template-columns:minmax(260px,1.6fr) minmax(280px,1fr)}
@@ -83,7 +84,7 @@
  .gf-work .gf-body {grid-template-columns:100%;gap:16px}
  .gf-work .v-search {max-width:none;flex:1;min-width:96px}
  .gf-work .p-context {gap:7px;padding-bottom:8px}
- .gf-work .p-context .gf-back {max-width:40%;padding-inline:9px}
+ :root[data-design] .gf-work .p-context .gf-back {max-width:40%;padding:6px 8px;gap:6px;font-size:var(--fs-small)}
  .gf-list.p-list {max-height:clamp(174px,28dvh,294px)}
  .gf-work .gf-body .gf-side {padding:14px 0 0;margin:0;border:0;border-top:1px solid var(--line)}
  .gf-work .gf-preview {height:clamp(116px,16dvh,162px)}

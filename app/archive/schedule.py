@@ -651,7 +651,7 @@ class Schedule:
             shard = self.item(6, medal["ConsumableItemId"])["name"] if medal else ""
             if not asset and gacha == 10016 and medal and medal["GachaMedalId"] == 8063:
                 asset = "limited_10016"
-            title = calendar_runs.RERUN_TITLES.get(gacha) or self.summon_title(gacha, asset)
+            title = calendar_runs.run_title(gacha, t) or self.summon_title(gacha, asset)
             if window and not title:
                 title = calendar_runs.rules()["titles"].get(asset)
             if not title and shard:

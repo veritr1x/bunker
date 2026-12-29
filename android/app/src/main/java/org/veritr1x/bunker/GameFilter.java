@@ -358,7 +358,9 @@ final class GameFilter {
             String datePrefix = summons ? "s" : tabType==SUBQUEST ? "q" : "shop";
             for (int i=0; i<rows.length; i++) {
                 String key = rows[i] == null ? "" : rows[i].replaceAll("<[^>]+>","").trim();
-                JSONArray info = summons ? titles().optJSONArray(key) : null;
+                // Mama's Choice reuses the same artwork for two different tickets.
+                String titleKey = key.equals("confirm_weapon") ? key + "#" + ids[i] : key;
+                JSONArray info = summons ? titles().optJSONArray(titleKey) : null;
                 String name = info != null ? info.optString(0) : key.replace('_',' ');
                 names[i] = name.toLowerCase(Locale.ROOT);
                 titles[i]=name.replace('\n',' ').replace('\r',' ');

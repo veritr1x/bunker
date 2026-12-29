@@ -8312,6 +8312,48 @@
    ]
   },
   {
+   "asset": "confirm_weapon",
+   "end": 1662861599000,
+   "id": 970010,
+   "jp_end": 1662861599000,
+   "jp_start": 1660788000000,
+   "notice": 650,
+   "plain": true,
+   "pool_at_start": true,
+   "src": "Notice 650, Happy Home exchange 603905 and consumable term 1201. Reconstructed elemental Boon weapon pool.",
+   "start": 1660788000000,
+   "steps": [
+    {
+     "cur": "ticket",
+     "draws": 1,
+     "guar": "r4w",
+     "price": 1,
+     "ticket": 1201
+    }
+   ]
+  },
+  {
+   "asset": "confirm_weapon",
+   "end": 1668736799000,
+   "id": 970011,
+   "jp_end": 1668736799000,
+   "jp_start": 1666058400000,
+   "notice": 763,
+   "plain": true,
+   "pool_at_start": true,
+   "src": "Campaign notice 763, mission reward 255 and consumable term 1202. Same ticket description 200056 as August. Elemental Boon guarantee inferred from notice 650.",
+   "start": 1666058400000,
+   "steps": [
+    {
+     "cur": "ticket",
+     "draws": 1,
+     "guar": "r4w",
+     "price": 1,
+     "ticket": 1202
+    }
+   ]
+  },
+  {
    "asset": "limited_124",
    "end": 1641866399999,
    "id": 970124,

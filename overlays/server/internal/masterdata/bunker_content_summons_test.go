@@ -108,7 +108,7 @@ func TestContentPaidFilterUsesTheCostOfGemDraws(t *testing.T) {
 
 // ticketSummons are the summons every draw of which takes a ticket
 // (summon_rules.json: the guaranteed-summon ticket summons).
-var ticketSummons = []int32{970001, 970002, 970003, 970004, 970005, 970006, 970007, 970008, 970009}
+var ticketSummons = []int32{970001, 970002, 970003, 970004, 970005, 970006, 970007, 970008, 970009, 970010, 970011}
 
 func ids(set map[int32]bool) []int32 {
 	out := []int32{}

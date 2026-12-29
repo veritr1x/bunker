@@ -18,6 +18,15 @@ JP_WEEKS = {10016: "limited_10016", 10107: "limited_10094", 10108: "limited_1009
 RERUN_TITLES = {10107: "Weekly Summons A · Lars", 10108: "Weekly Summons B · Griff"}
 
 
+def run_title(ident, t):
+    """Titles for runs sharing art. The Archive stores a translation reference until display."""
+    if ident == 970010:
+        return t("ingame.summons.choice_happy_home")
+    if ident == 970011:
+        return t("ingame.summons.choice_sun_moon")
+    return RERUN_TITLES.get(ident)
+
+
 def event_history(region):
     """Event quest chapter rows recorded for one region, or empty when unavailable."""
     if not region:

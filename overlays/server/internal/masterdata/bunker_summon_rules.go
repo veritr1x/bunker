@@ -362,7 +362,8 @@ func ApplyPanelPromotions(entries []store.GachaCatalogEntry, pool *GachaCatalog)
 			bp.WeaponsOnlyThree = true
 		}
 	}
-	pool.applyWeaponLineups(weaponLineups, weaponAbilities())
+	abilities := weaponAbilities()
+	pool.applyWeaponLineups(weaponLineups, abilities)
 	pool.restrictDatedJPSummons(entries)
 	// Released items: those some summon featured. The data also holds
 	// costumes that never came out, with placeholder names.
@@ -376,6 +377,10 @@ func ApplyPanelPromotions(entries []store.GachaCatalogEntry, pool *GachaCatalog)
 		}
 	}
 	for i, e := range entries {
+		if IsMamaChoice(e.GachaId) {
+			pool.applyMamaChoice(&entries[i], abilities)
+			continue
+		}
 		if !plainSummons[e.GachaId] || len(e.PricePhases) == 0 {
 			continue
 		}
@@ -529,9 +534,6 @@ func (pool *GachaCatalog) applyWeaponLineups(lineups map[int32]weaponLineup, abi
 // weaponAbilities is each weapon's abilities, from the game data.
 func weaponAbilities() map[int32][]int32 {
 	out := map[int32][]int32{}
-	if len(weaponLineups) == 0 {
-		return out
-	}
 	groups, err := utils.ReadTable[EntityMWeaponAbilityGroup]("m_weapon_ability_group")
 	if err != nil {
 		return out

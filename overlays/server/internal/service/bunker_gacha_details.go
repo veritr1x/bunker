@@ -416,7 +416,7 @@ func serveGachaDetailsPage(w http.ResponseWriter, r *http.Request) {
 	if bunkerHolder != nil {
 		c := bunkerHolder.Get()
 		entry, _ = resolveGachaId(c.GachaEntries, int32(id))
-		if entry != nil && (entry.JapaneseCampaign || entry.GachaId == masterdata.AllInOneID) {
+		if entry != nil && (entry.JapaneseCampaign || entry.GachaId == masterdata.AllInOneID || masterdata.IsMamaChoice(entry.GachaId)) {
 			w.Header().Set("Cache-Control", "no-store")
 			if !gachaActiveAt(*entry, gametime.NowMillis()) {
 				entry = nil
@@ -457,6 +457,9 @@ a.notice-link{display:inline-block;margin-top:4px;padding:4px 14px;background:#4
 		ticket = ticket || (p.PriceType == model.PriceTypeConsumableItem && p.Price > 0)
 	}
 	period := periodHTML(words, *entry, ticket)
+	if masterdata.IsMamaChoice(entry.GachaId) {
+		period += "<p>" + say("ingame.summons.choice_info", nil) + "</p>"
+	}
 	if _, _, ok := masterdata.EventSummonFor(entry.GachaId); ok {
 		period = eventPeriodHTML(words, masterdata.EventSummonRuns(entry.GachaId), gametime.NowMillis())
 	}
@@ -780,7 +783,12 @@ func localizedSummonTitleKey(asset string) string {
 // normally through game text (active pack first on English clients), notice
 // title, and numeric fallback.
 func resolveSummonTitle(t *gameText, entry store.GachaCatalogEntry) string {
-	if entry.GachaId == masterdata.AllInOneID {
+	switch entry.GachaId {
+	case masterdata.ChoiceHappyHome:
+		return t.words.T("ingame.summons.choice_happy_home", nil)
+	case masterdata.ChoiceSunMoon:
+		return t.words.T("ingame.summons.choice_sun_moon", nil)
+	case masterdata.AllInOneID:
 		return masterdata.AllInOneTitle
 	}
 	var title string

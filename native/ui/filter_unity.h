@@ -543,7 +543,7 @@ static int unity_filter_rows(int kind, void *items, int count, int restore) {
         filter_utf8(name,r->key,sizeof r->key);
         filter_row_dates(r,dates,panel.tab);
         if (r->run_start) panel.has_dates=1;
-        r->info=kind==FILTER_SUMMONS ? filter_title(r->key) : NULL;
+        r->info=kind==FILTER_SUMMONS ? filter_run_title(r->key,r->id) : NULL;
         snprintf(r->name,sizeof r->name,"%s",r->info ? r->info->title : r->key);
         filter_lower(r->name);
         r->tags=filter_tags(panel.tab,r,type);

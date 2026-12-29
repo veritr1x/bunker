@@ -55,7 +55,9 @@ func setSummonMovies(entries []store.GachaCatalogEntry, movies []summonMovie) in
 	n := 0
 	for i := range entries {
 		e := &entries[i]
-		if e.GachaLabelType != model.GachaLabelPremium || e.PromotionMovieAssetId != 0 {
+		// The Happy Home ticket opened alongside Blessed Dress (clip 74).
+		// Neither weapon-only Mama's Choice run offers character skills.
+		if e.GachaLabelType != model.GachaLabelPremium || e.PromotionMovieAssetId != 0 || IsMamaChoice(e.GachaId) {
 			continue
 		}
 		best := int64(summonMovieWindow + 1)
@@ -123,7 +125,7 @@ func TestSummonMoviesOfTheOfficialGame(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range map[int32]int32{199: 74, 448: 87, 540001: 87, 553001: 92, 554001: 92, 64: 0, 66: 0} {
+	for id, want := range map[int32]int32{199: 74, 448: 87, 540001: 87, 553001: 92, 554001: 92, 64: 0, 66: 0, ChoiceHappyHome: 0, ChoiceSunMoon: 0} {
 		if got := movies[id]; got != want {
 			t.Errorf("summon %d: clip %d, want %d", id, got, want)
 		}

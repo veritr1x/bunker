@@ -1,0 +1,16 @@
+diff --git a/server/internal/gacha/handler.go b/server/internal/gacha/handler.go
+--- a/server/internal/gacha/handler.go
++++ b/server/internal/gacha/handler.go
+@@ -65,6 +65,12 @@
+ 	if entry.GachaId == masterdata.AllInOneID && (phase.PhaseId != phaseId || execCount != 1 || len(h.Pool.AllInOne) == 0) {
+ 		return nil, fmt.Errorf("invalid All in One draw")
+ 	}
++	if masterdata.IsMamaChoice(entry.GachaId) {
++		now := gametime.NowMillis()
++		if now < entry.StartDatetime || now >= entry.EndDatetime || phase.PhaseId != phaseId || execCount != 1 {
++			return nil, fmt.Errorf("gacha %d: Mama's Choice is closed or the draw is invalid", entry.GachaId)
++		}
++	}
+ 	if entry.JumpstartHours > 0 {
+ 		if _, _, open := masterdata.JumpstartWindow(entry, user, gametime.NowMillis()); !open {
+ 			return nil, fmt.Errorf("gacha %d: Jumpstart is closed", entry.GachaId)

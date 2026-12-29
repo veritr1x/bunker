@@ -100,6 +100,11 @@ int main(void) {
     }
     const FilterTitle *all = filter_title("bunker_all");
     assert(all && !filter_title("no_such_banner"));
+    assert(filter_run_title("bunker_all",1)==all);
+    const FilterTitle *happy = filter_run_title("confirm_weapon",970010);
+    const FilterTitle *sunMoon = filter_run_title("confirm_weapon",970011);
+    assert(happy && strstr(happy->title,"Happy Home") && strstr(happy->extra,"1201"));
+    assert(sunMoon && strstr(sunMoon->title,"The Sun and the Moon") && strstr(sunMoon->extra,"1202"));
     int n = 1;
     for (const char *p = all->costumes; *p; ++p) n += *p == ',';
     assert(n == 280 && FILTER_SIZE(filter_traits) == n);

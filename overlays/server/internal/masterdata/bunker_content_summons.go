@@ -208,7 +208,7 @@ func SummonRunKey(id int32, asset string) string {
 	switch id {
 	// The 324 rerun uses the 317 art, but spends different tickets and
 	// has independent levels. Both are open together outside Calendar.
-	case 324001, 324011, 324021, 433, 9505061, 9505062, 9505071, 9505072:
+	case 324001, 324011, 324021, 433, 9505061, 9505062, 9505071, 9505072, ChoiceHappyHome, ChoiceSunMoon:
 		return asset + "#" + strconv.Itoa(int(id))
 	}
 	return asset

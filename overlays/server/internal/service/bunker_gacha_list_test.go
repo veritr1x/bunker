@@ -9,7 +9,7 @@ import (
 	"lunar-tear/server/internal/model"
 )
 
-// The Healer/Support reruns have distinct pools. Aliases still collapse.
+// Healer/Support and Mama's Choice reuse artwork across distinct draws.
 func TestSummonListShowsEachBannerOnce(t *testing.T) {
 	holder, users := harness(t)
 	cat := holder.Get()
@@ -35,7 +35,7 @@ func TestSummonListShowsEachBannerOnce(t *testing.T) {
 			listed[name] = append(listed[name], g.GachaId)
 		}
 	}
-	for _, id := range []int32{506, 507, 9505061, 9505062, 9505071, 9505072} {
+	for _, id := range []int32{506, 507, 9505061, 9505062, 9505071, 9505072, 970010, 970011} {
 		if !slices.Contains(listed[banner[id]], id) {
 			t.Errorf("missing %d, got %v", id, listed[banner[id]])
 		}
@@ -45,7 +45,7 @@ func TestSummonListShowsEachBannerOnce(t *testing.T) {
 		switch name {
 		case "limited_506", "limited_507":
 			maxRuns = 3
-		case "limited_410":
+		case "limited_410", "confirm_weapon":
 			maxRuns = 2
 		}
 		if len(ids) > maxRuns {

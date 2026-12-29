@@ -52,7 +52,24 @@ Open **Pod Programs** from the launcher. Editors back up your save before making
 - **Gift**: send yourself anything the game can hold, from gems and summon tickets to
   characters, weapons, memoirs and debris, sorted by what each is for. It arrives in the game's
   own Gift Box as "From Bunker, with love." Claim it there like any other gift, with the
-  game still running.
+  game still running. In **Summoning → Summon tickets**, search by the original ticket name
+  and pick the chapter or event run. **Run 1** tickets for A. Dynast, B. Resentful Witch
+  and Parrah-Noya work during the first event in Original calendar or when you select
+  that run in Custom. With Everything open, use the Bronze, Silver or Gold tickets for
+  Aurora Dynast and B. Resentful Witch, or **Run 2** for Parrah-Noya.
+  Find sellable coins and bags of coins under **Currency → Medals & coins**.
+
+  For **Mama's Choice**, choose **Happy Home** or **The Sun and the Moon** in Gift.
+  Claim the ticket and open **Summons → Premium**. Both banners say **Selective Weapons
+  Guaranteed Summons**. Use Filter to search for the run name or check Details before
+  spending a ticket. Each draw gives one ★★★★ weapon with an elemental Boon. Bunker
+  reconstructed each lineup from the regular weapons available when that run began.
+  The exact original rates are unknown.
+
+  Both runs are available with Calendar off. **Original calendar** follows the two
+  2022 ticket windows in Global and JP. Happy Home runs from August 18 to September 11
+  and The Sun and the Moon runs from October 18 to November 18. Each opens at 02:00 UTC
+  and closes at 01:59 UTC on the last day. Claim and spend each ticket before it expires.
 
 - **Deck Builder**: decks for the Arena and for Subjugation, from what you own or with
   everything maxed. Each deck shows its characters and gear, why each piece was picked, the

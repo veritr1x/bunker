@@ -1788,7 +1788,7 @@ def _banner_entries(table, names, offset=0, jp_calendar=False):
     found = found[:event_count]
     for ident, (asset, start, end) in runs.items():
         title = (
-            calendar_runs.RERUN_TITLES.get(ident)
+            calendar_runs.run_title(ident, t)
             or FIXED_TITLES.get(asset)
             or labels.get(ident)
             or ART_TITLES.get(asset)

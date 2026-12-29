@@ -43,6 +43,14 @@ ELEMENTS = {
 }
 NEVER = 4_000_000_000_000
 
+# Same in-game names, different draws. Moon IV–VI have lower IDs than Moon I–III.
+SUN_TICKETS = {1020: "I", 1021: "II", 1022: "III", 1029: "IV", 1030: "V", 1031: "VI"}
+MOON_TICKETS = {1026: "I", 1027: "II", 1028: "III", 1023: "IV", 1024: "V", 1025: "VI"}
+# Aurora Dynast and Blazing Resentful Witch gained tiers on rerun. Parrah-Noya retained the same names.
+VARIATION_TICKET_RUNS = {1007: 1, 6001: 1, 6029: 1, 6030: 1, 6031: 1, 6042: 2, 6043: 2, 6044: 2}
+# Both masters classify the three sellable coins and three bags as summon tickets.
+SELLABLE_COINS = range(5001, 5007)
+
 
 @dataclass
 class Entry:
@@ -101,6 +109,29 @@ def _once(entries):
     return out
 
 
+def _consumable_name(record):
+    """Give tickets for separate draws distinct names before grouping and in waiting gifts."""
+    ident, name = record["id"], record["name"]
+    if ident == 1201:
+        return bunker_text.t("pods.gift.choice_happy_home", ticket=name)
+    if ident == 1202:
+        return bunker_text.t("pods.gift.choice_sun_moon", ticket=name)
+    if ident == 6064:
+        return bunker_text.t("pods.gift.dream_2_5_anniversary", ticket=name)
+    if ident == 6069:
+        return bunker_text.t("pods.gift.dream_year_end", ticket=name)
+    if ident == 6072:
+        return bunker_text.t("pods.gift.dream_third_anniversary", ticket=name)
+    prefix = ""
+    if ident in SUN_TICKETS:
+        prefix = f"{bunker_text.t('ingame.filter.sun')} {SUN_TICKETS[ident]}"
+    elif ident in MOON_TICKETS:
+        prefix = f"{bunker_text.t('ingame.filter.moon')} {MOON_TICKETS[ident]}"
+    elif ident in VARIATION_TICKET_RUNS:
+        prefix = bunker_text.t("pods.patcher.event_run", n=VARIATION_TICKET_RUNS[ident])
+    return f"{prefix} · {name}" if prefix else name
+
+
 def _consumables(now_ms):
     """Consumable items by name.
 
@@ -110,7 +141,9 @@ def _consumables(now_ms):
     terms = {t.get("ConsumableItemTermId"): (t.get("StartDatetime", 0), t.get("EndDatetime", NEVER)) for t in _table("ConsumableItemTerm")}
     by_name = {}
     for r in _names("consumables"):
-        by_name.setdefault(r["name"], []).append(r)
+        name = _consumable_name(r)
+        # Keep the cached game names intact when adding a ticket label.
+        by_name.setdefault(name, []).append(r if name == r["name"] else dict(r, name=name))
 
     def rank(r):
         start, end = terms.get(r.get("ConsumableItemTermId"), (0, NEVER))
@@ -134,6 +167,13 @@ def catalog(now_ms: int) -> list[Card]:
 
     gold = [Entry(r["name"], 0, CONSUMABLE, r["id"]) for r in cons if r.get("ConsumableItemType") == 100]
     currency = [Entry(_name(FREE_GEM, 0), 0, FREE_GEM, 0), Entry(_name(PAID_GEM, 0), 0, PAID_GEM, 0), *gold]
+    medals_coins = items(110, 130)
+    tickets = []
+    for entry in items(200):
+        if entry.possession_id in SELLABLE_COINS:
+            medals_coins.append(entry)
+        else:
+            tickets.append(entry)
 
     weapon_ids = {r.get("WeaponId") for r in _table("CatalogWeapon")}
     weapons = [r for r in _names("weapons") if r["id"] in weapon_ids]
@@ -171,11 +211,11 @@ def catalog(now_ms: int) -> list[Card]:
     return [
         Card(
             t("pods.gift.card.currency"),
-            [Group(t("pods.gift.group.gems_gold"), currency), Group(t("pods.gift.group.medals_coins"), items(110, 130))],
+            [Group(t("pods.gift.group.gems_gold"), currency), Group(t("pods.gift.group.medals_coins"), medals_coins)],
         ),
         Card(
             t("pods.gift.card.summoning"),
-            [Group(t("pods.gift.group.summon_tickets"), items(200)), Group(t("pods.gift.group.summon_shards"), items(120))],
+            [Group(t("pods.gift.group.summon_tickets"), tickets), Group(t("pods.gift.group.summon_shards"), items(120))],
         ),
         Card(
             t("pods.gift.card.character_growth"),
@@ -371,6 +411,8 @@ def _name(possession_type, possession_id):
     kind = NAME_FILES.get(possession_type)
     for r in _names(kind) if kind else ():
         if r["id"] == possession_id:
+            if possession_type == CONSUMABLE:
+                return _consumable_name(r)
             return f"{r['character_name']} ({r['name']})" if possession_type == COSTUME and r.get("character_name") else r["name"]
     return f"#{possession_id}"
 
