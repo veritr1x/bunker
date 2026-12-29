@@ -20,9 +20,14 @@ class TestStaged:
         for region, expected in (("global", 597), ("jp", 557)):
             by_costume, since = draws.index(region)
             assert len(by_costume) == 191
-            assert len(since) == 89
+            assert len(since) == 65
             assert len({i for rows in by_costume.values() for i in rows}) == expected
             assert 10101 not in by_costume  # Wounded Hunter, not a summon
+            # A restricted costume can be featured or selected without joining the general pool.
+            assert 31019 not in since
+            assert 439 not in by_costume[31019]
+            assert by_costume[31019][403][0] == "featured"
+            assert by_costume[31019][610][0] == "selection"
             yuletide = by_costume[32022]
             assert yuletide[439][0] == "featured"
             assert yuletide[440][1]["paid"]
@@ -30,9 +35,9 @@ class TestStaged:
             assert 32022 not in since
             source = {key: {"first": i, "number": key} for i, key in enumerate(yuletide)}
             listing = draws.appearances(32022, region, source)
-            assert len(listing["rows"]) == 17
+            assert len(listing["rows"]) == 19
             steps = {r["number"]: r["steps"] for r in listing["rows"] if r["steps"]}
-            assert steps == {605001: ["2"], 606001: ["2"], 607001: ["2"]}
+            assert steps == {568001: ["3"], 605001: ["2"], 606001: ["2"], 607001: ["2"]}
             assert next(r for r in listing["rows"] if r["number"] == 586)["unowned"]
             assert by_costume[23000][439][0] == "pool"
             assert any(9100004 in rows for rows in by_costume.values()) == (region == "global")
