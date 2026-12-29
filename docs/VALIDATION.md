@@ -13,6 +13,14 @@
 - In the Windows Japanese player, the on-screen Skip button dismissed 18, 20 and 123 and the player reached Quests. A second check advanced 18 to the missing video page, 67 to the third page and 378 to the fourth. Skip registered each confirmation once, followed by the login bonus and a return to the field.
 - With the generated card removed from the isolated Windows installation, the download bypassed 18 and 20. Skip dismissed 83, 118 and 186 using their own artwork. The player reached Quests. Of those five announcements, only the three that appeared were marked seen in the test save.
 
+## A game closed on a main-story win screen started in the won battle every time — 2026-12-29
+
+- The fault, from a player's two logs (iOS, Bunker 2.5.0 and 2.17.0): quest 33 was won on 24 December and the game was closed on the win screen, before it reported field 277. Every later start called `UpdateMainQuestSceneProgress` for battle 215 with no `StartMainQuest`, sent `FinishMainQuest` with `isMainFlow=false` after a win or a retire, and then asked the server for nothing more (a black screen with the battle music).
+- The game's `Story.ApplyNewestMainScene` (read from the 3.7.1 Android library) starts from `IUserMainQuestMainFlowStatus.currentQuestSceneId` when `IUserMainQuestProgressStatus` names no scene. A win kept that scene on the battle until the game's next report. 150 main-story quests show their full result on a battle and go on to a field.
+- Host tests on the Global data (20240404193219): `go test ./...` in `server/` passes. The six new tests fail without the change and pass with it: the calls from the log through the quest and sign-in services, the save as the earlier versions left it, and a win in every main-story battle that has a result.
+- Story Jump to the next quest moves such a save on 2.17.0 (checked with the server's own jump on the Global data, not in the page).
+- Not checked: the game itself on any device or player. Story replays from the World Map keep their own scene and were not looked at.
+
 ## Remote Lunar Tear › Rewind Story — 2026-12-28
 
 - On Windows, the Bunker forwarder connected over loopback to a Lunar Tear v1.0.5 game server built with the extension. A test HTTP service supplied the Global catalog. Chromium exercised review, cancel and confirmation in the visual and classic pages. On signing in again, one player moved from Season 3 scene 2029 to Yuzuki's scene 1201 and the other to Hina's scene 601. Both used the main story flow.
