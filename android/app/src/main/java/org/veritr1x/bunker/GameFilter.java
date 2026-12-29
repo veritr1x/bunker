@@ -64,8 +64,9 @@ final class GameFilter {
     private volatile int skills;
     private GameFilterOptions applied = new GameFilterOptions();
     private volatile int[] indices;
+    private Runnable reorderSummons;
     private int pending, requestedGeneration;
-    private Dialog dialog;
+    private volatile Dialog dialog;
     private JSONObject names;
 
     static void attach(Activity game) {
@@ -208,6 +209,7 @@ final class GameFilter {
         if (token != generation) {
             applied = new GameFilterOptions();
             indices = null;
+            reorderSummons = null;
         }
         kind = page;
         generation = token;
@@ -292,6 +294,52 @@ final class GameFilter {
         loadOptions(prefs,saved,true,true);
         if (!saved.active()) return null;
         return saved.sourceSettings(prefs.getStringSet("pins",java.util.Collections.emptySet()));
+    }
+
+    // Keep just the catalog for this generation. Retaining Options would
+    // also keep the filter dialog, its views and the portrait cache alive.
+    private void rememberSummons(Options rows) {
+        int tab=rows.tabType;
+        String[] keys=rows.keys, names=rows.names, search=rows.search;
+        int[] tags=rows.tags, months=rows.months;
+        long[] dates=rows.dates;
+        Costume[][] lineups=rows.lineups;
+        Detail[] details=rows.details;
+        reorderSummons=() -> {
+            SharedPreferences prefs=preferences(tab);
+            var pins=prefs.getStringSet("pins",java.util.Collections.emptySet());
+            boolean[] favorites=new boolean[keys.length];
+            for (int i=0;i<keys.length;i++) favorites[i]=pins.contains(keys[i]);
+            int[] visible=applied.filter(tab,names,search,tags,lineups,dates,details,favorites,months);
+            if (visible.length==0 && applied.pinned) {
+                applied.pinned=false;
+                prefs.edit().putBoolean("pinned",false).apply();
+                visible=applied.filter(tab,names,search,tags,lineups,dates,details,favorites,months);
+            }
+            if (visible.length>0) submit(applied,visible,!pins.isEmpty());
+        };
+    }
+
+    // Unity owns the heart. Apply the same ordering as Filter → Results.
+    static int favorite(int token, int tab, int id, boolean toggle) {
+        GameFilter f=current.get();
+        if (f==null || f.generation!=token || f.kind!=SUMMON_PAGE || f.dialog!=null || f.covered
+                || tab<PREMIUM || tab>CHAPTER || id<=0) return -1;
+        SharedPreferences prefs=f.preferences(tab);
+        String key=String.valueOf(id);
+        var saved=prefs.getStringSet("pins",java.util.Collections.emptySet());
+        boolean on=saved.contains(key);
+        if (toggle) {
+            HashSet<String> pins=new HashSet<>(saved);
+            if (on) pins.remove(key); else pins.add(key);
+            prefs.edit().putStringSet("pins",pins).apply();
+            main.post(() -> {
+                if (f.generation==token && f.kind==SUMMON_PAGE && f.dialog==null && f.reorderSummons!=null)
+                    f.reorderSummons.run();
+            });
+            on=!on;
+        }
+        return on ? 1 : 0;
     }
 
     private void submit(GameFilterOptions changes, int[] visible, boolean reorderedOrFiltered) {
@@ -479,6 +527,7 @@ final class GameFilter {
         }
 
         void restore() {
+            if (kind==SUMMON_PAGE) rememberSummons(this);
             loadOptions(prefs,draft,live,calendar);
             boolean inherited=tabType==EXCHANGE && (available&EXCHANGE_HIDDEN)!=0;
             if (!draft.active() && pins.isEmpty() && !inherited) return;
@@ -492,6 +541,7 @@ final class GameFilter {
         }
 
         void accept() {
+            if (kind==SUMMON_PAGE) rememberSummons(this);
             prefs.edit().putStringSet("pins",pins).putString("character",draft.character)
                     .putString("series",draft.series).putString("query",draft.query)
                     .putInt("weapons",draft.weapons).putInt("selected",draft.selected)

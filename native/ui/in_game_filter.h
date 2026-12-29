@@ -27,12 +27,12 @@ static struct {
     int applied, order[2048];
     int64_t finish_quest, check_title;
     int quest_index, quest_matches;
-    Method *refresh, *rebuild;
+    Method *refresh, *rebuild, *normalized_position, *recycle_scroll;
 #ifdef __ANDROID__
-    jmethodID poll, results, selection;
+    jmethodID poll, results, selection, favorite;
 #endif
     uintptr_t identity;
-    int generation, last_kind;
+    int generation, last_kind, reorder;
     int64_t next;
     int ready;
 } search_ui;
@@ -181,6 +181,8 @@ static void filter_setup(JNIEnv *env, jclass cls) {
     if (!search_ui.results) { (*env)->ExceptionClear(env); return; }
     search_ui.selection = (*env)->GetStaticMethodID(env, cls, "selection", "(I)[I");
     if (!search_ui.selection) { (*env)->ExceptionClear(env); return; }
+    search_ui.favorite = (*env)->GetStaticMethodID(env, cls, "favorite", "(IIIZ)I");
+    if (!search_ui.favorite) (*env)->ExceptionClear(env);
 #else
 static void filter_setup(void) {
     search_ui.ready = -1;
@@ -197,6 +199,8 @@ static void filter_setup(void) {
     void *rect = find_class("Dark.View.UserInterface.ScrollView", "DarkScrollRect");
     void *tab = find_class("Dark.View.UserInterface.Outgame", "VerticalTab");
     search_ui.snap = find_method(rect, "ForceSnapFocus", 2, NULL);
+    search_ui.normalized_position = find_method(rect, "get_normalizedPosition", 0, NULL);
+    search_ui.recycle_scroll = find_method(find_class("Dark.View.UserInterface.Parts", "RecycleList"), "OnScroll", 1, NULL);
     search_ui.select = find_method(search_ui.summons, "ChangeSelectedGacha", 1, NULL);
     search_ui.scroll = find_method(tab, "ForceScroll", 1, NULL);
     void *dark_tab = find_class("Dark.View.UserInterface.Parts", "DarkTab");
@@ -359,10 +363,13 @@ static int filter_summons(void *page, void *list, void *source, void *items, int
     if (!search_ui.full) search_ui.full = search_ui.hold(source, 0);
     if (!search_ui.full) return 0;
     void *old = *shown;
-    // Rebuild from the first row on both Apply and Reset. Snapping a freshly
-    // expanded list to a nonzero offset can leave the recycled cells showing
-    // a different banner than the selected detail and draw controls.
+    // Keep the same scroll position when a heart moves a summon. Removing
+    // the last row in Favorites only falls back to the preceding row.
+    // Expanded lists must rebuild at zero to keep recycled tiles in sync.
     int previous = *selected, focus = 0;
+    if (search_ui.reorder && previous > 0 && len > 0 && (size_t)len <= array_length(old)) {
+        focus = previous < len ? previous : len - 1;
+    }
     *selected = focus;
     search_ui.assign(page, shown, subset);
     int ok = filter_run(search_ui.refresh, page, NULL);
@@ -374,6 +381,13 @@ static int filter_summons(void *page, void *list, void *source, void *items, int
     }
     uint8_t skip = 1;
     filter_invoke(search_ui.snap, list, (void *[]){&focus, &skip});
+    // An unchanged offset emits no scroll event. Refill the recycled tiles
+    // above the selected row as well as those below it.
+    if (focus > 0) {
+        void *tiles = filter_ref(page, "_gachaButtonRecycleList");
+        void *pos = filter_invoke(search_ui.normalized_position, list, NULL);
+        if (tiles && pos) filter_invoke(search_ui.recycle_scroll, tiles, (void *[]){&FIELD(pos,16,float)});
+    }
     filter_invoke(search_ui.select, page, (void *[]){&focus});
     return 1;
 }
@@ -383,6 +397,18 @@ static int filter_summons(void *page, void *list, void *source, void *items, int
 #include "subquest_rows.h"
 #include "quest_pace.h"
 #include "ui_lists.h"
+
+// Both the summon heart and the filter controls send taps to the copied button.
+static int filter_bind(void *go, void *button) {
+    void *action = button ? il2cpp.object_new(k_action) : NULL;
+    void *callback = SELECT_TAP_ADDRESS;
+    if (!action || !callback) return 0;
+    FIELD(action,f_method_ptr,void *) = callback;
+    search_ui.assign(action,&FIELD(action,f_target,void *),go);
+    FIELD(action,f_method,void *) = m_on_tap_help;
+    filter_invoke(m_register_tap,button,(void *[]){action});
+    return 1;
+}
 
 // VerticalTab registers each click against the original chapter or shop index.
 // Change only visibility and sibling order, preserving the original callbacks.
@@ -459,6 +485,7 @@ static int filter_vertical(void *page, void *list, int *indices, int len, int co
 #ifndef __ANDROID__
 #include "filter_unity.h"
 #endif
+#include "summon_favorite.h"
 
 static void filter_apply(
 #ifdef __ANDROID__
@@ -504,6 +531,7 @@ static void filter_apply(
     if (reset) filter_release();
     else search_ui.applied = 1;
     if (kind == FILTER_SUMMONS) {
+        favorite_reset();
         int n = 0;
         void *active = filter_array(filter_ref(page,GACHA_LIST), &n);
         search_ui.identity = filter_identity(page,active,n);
@@ -600,6 +628,7 @@ static void filter_tick(void *header) {
     if (!kind && !search_ui.last_kind) return;
     uintptr_t identity = filter_identity(page,items,count);
     if (identity != search_ui.identity || kind != search_ui.last_kind) {
+        if (search_ui.last_kind == FILTER_SUMMONS) favorite_reset();
         if (cached && cached != page && search_ui.applied) filter_restore_page(cached);
         filter_release();
         if (search_ui.page) search_ui.release(search_ui.page);
@@ -607,6 +636,7 @@ static void filter_tick(void *header) {
             ? search_ui.hold(page, 0) : 0;
         search_ui.identity = identity;
         search_ui.generation++;
+        search_ui.reorder=0;
         search_ui.last_kind = kind;
         filter_io_reset(kind,ms);
         search_ui.quest_index = -1;
@@ -634,7 +664,11 @@ static void filter_tick(void *header) {
     if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return; }
 #else
     int request = unity_filter_poll(header, shown);
+    // Reuse the applied filters and the original rows after the tap returns.
+    if (shown==FILTER_SUMMONS && !request && search_ui.reorder) request=-2;
 #endif
+    if (request==-1) search_ui.reorder=0;
+    if (kind == FILTER_SUMMONS) favorite_tick(page, shown && !request);
     if (kind >= FILTER_QUESTS && search_ui.applied && !search_ui.finish_quest)
         quest_check_title(list, quest_selected(list, page), ms);
     if (kind >= FILTER_QUESTS && search_ui.finish_quest) {
@@ -666,6 +700,7 @@ static void filter_tick(void *header) {
 #endif
     } else if (request == -2) {
         filter_apply(FILTER_ENV kind,page,list,source,items,count);
+        search_ui.reorder=0;
     }
 }
 #undef FILTER_ENV

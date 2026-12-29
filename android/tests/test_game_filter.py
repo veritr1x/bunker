@@ -92,6 +92,13 @@ class Check {
         if (o.active()) throw new AssertionError();
         expect(o.filter(PREMIUM,names,text,offers,rows,null),0,1,2,3);
         expect(saved.filter(PREMIUM,names,text,offers,rows,null),2);
+        boolean[] hearts={false,false,true,false};
+        expect(o.filter(PREMIUM,names,text,offers,rows,null,null,hearts,null),2,0,1,3);
+        hearts[1]=true;
+        expect(o.filter(PREMIUM,names,text,offers,rows,null,null,hearts,null),1,2,0,3);
+        o.pinned=true;
+        expect(o.filter(PREMIUM,names,text,offers,rows,null,null,hearts,null),1,2);
+        o.reset();
 
         int[] chapters = {chapterTags("chapter_1"), chapterTags("chapter_13"),
             chapterTags("chapter_19"), chapterTags("chapter_ex")};

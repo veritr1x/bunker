@@ -138,6 +138,11 @@ depend on your score, and fixed-party story fights keep their original difficult
 
 ## Filtering in the game
 
+In **Summons**, tap the heart at the bottom right of the title panel.
+The summon moves to the top with your other favorites, and the list stays
+at your current scroll position. Tap a filled heart to remove that favorite.
+To see just your picks, choose **Filter → Results → Favorites only → OK**.
+
 Open **Filter** in Subquests, Premium Summons, Premium Shop or Exchange.
 In both **Everything open** and **Original calendar**, **Results** shows
 matches among the tabs available now. Pin a match to keep it at the top.

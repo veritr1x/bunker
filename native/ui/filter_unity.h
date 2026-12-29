@@ -1,8 +1,5 @@
 // Native Unity adapter for iOS and desktop. Reuse the game's header delegate
 // and message dialog, including its touch handler, focus and close animation.
-#ifndef FILTER_TAP_ADDRESS
-#define FILTER_TAP_ADDRESS ((void *)tap)
-#endif
 
 static char filter_index_path[4096], filter_date_path[4096], filter_faces[4096];
 
@@ -77,18 +74,6 @@ static void filter_place(void *go, float x, float y, float width, float height, 
     filter_invoke(panel.size,tr,(void *[]){size});
     filter_invoke(panel.pos,tr,(void *[]){at});
     filter_invoke(panel.scale,tr,(void *[]){zoom});
-}
-
-// A tap on the button reaches tap() with the copy as its target.
-static int filter_bind(void *go, void *button) {
-    void *action = button ? il2cpp.object_new(k_action) : NULL;
-    void *callback=FILTER_TAP_ADDRESS;
-    if (!action || !callback) return 0;
-    FIELD(action,f_method_ptr,void *) = callback;
-    search_ui.assign(action,&FIELD(action,f_target,void *),go);
-    FIELD(action,f_method,void *) = m_on_tap_help;
-    filter_invoke(m_register_tap,button,(void *[]){action});
-    return 1;
 }
 
 static void *filter_copy(void *original, void *parent, const char *name) {
@@ -1007,6 +992,8 @@ static int unity_filter_poll(void *header, int shown) {
             filter_save_preferences();
             return -2;
         }
+        // Cancel discards the dialog's draft pins before a banner can be tapped.
+        if (shown==FILTER_SUMMONS) filter_preferences(0);
     } else if (panel.open && shown) {
         panel.open=0;
         return -1;

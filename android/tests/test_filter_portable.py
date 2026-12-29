@@ -197,8 +197,56 @@ static void preferences_and_snapshot(void) {
     filter_free_rows();
 }
 
+static void summon_heart(void) {
+    int out[3];
+    panel.rows=calloc(3,sizeof *panel.rows);
+    panel.tab=PREMIUM_TAB;
+    panel.total=3;
+    panel.rows[0].id=10;
+    panel.rows[1].id=42;
+    panel.rows[2].id=59;
+    filter_preferences(0);
+    panel.applied=(FilterChoice){.query="festival",.extra=1,.reverse=1};
+    filter_save_preferences();
+    panel.applied=(FilterChoice){0};  // a calendar where the saved search has no matches
+    assert(filter_banner_favorite(EVENT_TAB,42,1)==-1);
+    assert(filter_banner_favorite(PREMIUM_TAB,999,1)==-1);
+    assert(filter_banner_favorite(PREMIUM_TAB,59,1)==1);
+    assert(filter_indices(&panel.applied,PREMIUM_TAB,panel.rows,3,out)==3);
+    assert(out[0]==2 && out[1]==0 && out[2]==1);
+    assert(filter_banner_favorite(PREMIUM_TAB,42,1)==1);
+    assert(filter_indices(&panel.applied,PREMIUM_TAB,panel.rows,3,out)==3);
+    assert(out[0]==1 && out[1]==2 && out[2]==0);
+    assert(panel.rows[0].id==10 && panel.rows[2].id==59);
+    filter_pin(panel.rows);  // cancel a draft in Results
+    filter_preferences(0);
+    assert(filter_banner_favorite(PREMIUM_TAB,10,0)==0);
+    FilterChoice favorites={.pinned=1};
+    assert(filter_indices(&favorites,PREMIUM_TAB,panel.rows,3,out)==2 && out[0]==1 && out[1]==2);
+    assert(filter_banner_favorite(PREMIUM_TAB,42,1)==0);
+    filter_preferences(1);
+    assert(panel.draft.reverse && panel.draft.extra==1 && !strcmp(panel.draft.query,"festival"));
+    assert(filter_indices(&favorites,PREMIUM_TAB,panel.rows,3,out)==1 && out[0]==2);
+    // Unpin the only visible favorite. Keep the other active sort criteria.
+    panel.applied=(FilterChoice){.pinned=1,.reverse=1};
+    filter_save_preferences();
+    assert(filter_banner_favorite(PREMIUM_TAB,59,1)==0);
+    assert(!panel.applied.pinned && panel.applied.reverse);
+    assert(filter_indices(&panel.applied,PREMIUM_TAB,panel.rows,3,out)==3);
+    assert(out[0]==2 && out[1]==1 && out[2]==0);
+    filter_preferences(1);
+    assert(!panel.draft.pinned && panel.draft.reverse);
+    panel.rows[1].id=59; // Multiple steps use a single pin.
+    assert(filter_banner_favorite(PREMIUM_TAB,59,1)==1);
+    assert(panel.rows[1].favorite && panel.rows[2].favorite);
+    assert(filter_banner_favorite(PREMIUM_TAB,59,1)==0);
+    assert(!panel.rows[1].favorite && !panel.rows[2].favorite);
+    filter_free_rows();
+}
+
 int main(void) {
     preferences_and_snapshot();
+    summon_heart();
     assert(FILTER_SIZE(filter_skin)==SKIN_COUNT);
     assert(FILTER_SIZE(filter_portraits)==FILTER_SIZE(filter_heroes));
     for (int i=0;i<FILTER_SIZE(filter_heroes);i++) {
