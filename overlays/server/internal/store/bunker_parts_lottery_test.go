@@ -97,7 +97,7 @@ func TestPartsDropSaleByRolledRank(t *testing.T) {
 	gold := u.ConsumableItems[1]
 	sold := 0
 	for range 300 {
-		if g.GrantOrSellPartsDrop(u, 1, map[int32]bool{20: true}, map[int32]bool{1: true, 2: true}, 1000) {
+		if g.GrantOrSellPartsDrop(u, model.PossessionTypeParts, 1, map[int32]bool{20: true}, map[int32]bool{1: true, 2: true}, 1000) {
 			sold++
 		}
 	}

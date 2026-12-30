@@ -1,0 +1,55 @@
+diff --git a/server/internal/questflow/rewards.go b/server/internal/questflow/rewards.go
+--- a/server/internal/questflow/rewards.go
++++ b/server/internal/questflow/rewards.go
+@@ -149,7 +149,7 @@
+ 		// Group consecutive identical receipts within this drop.
+ 		first := len(receipts)
+ 		for range max(drop.Count, 1) {
+-			sold := h.Granter.GrantOrSellPartsDrop(user, drop.PossessionId, raritySet, subCountSet, nowMillis)
++			sold := h.Granter.GrantOrSellPartsDrop(user, drop.PossessionType, drop.PossessionId, raritySet, subCountSet, nowMillis)
+ 			item := drop
+ 			item.Count = 1
+ 			item.IsAutoSale = sold
+diff --git a/server/internal/store/helpers.go b/server/internal/store/helpers.go
+--- a/server/internal/store/helpers.go
++++ b/server/internal/store/helpers.go
+@@ -409,7 +409,7 @@
+ 	case model.PossessionTypeParts, model.PossessionTypePartsEnhanced:
+ 		over := int32(0)
+ 		for range n {
+-			if g.Limits.Parts > 0 && len(user.Parts) >= int(g.Limits.Parts) {
++			if g.partsFull(user) {
+ 				over++
+ 				continue
+ 			}
+@@ -714,10 +714,15 @@
+ 	g.createParts(user, partsId, ref, mainStatusId, subs, nowMillis)
+ }
+ 
+-func (g *PossessionGranter) GrantOrSellPartsDrop(user *UserState, partsId int32, raritySet, subCountSet map[int32]bool, nowMillis int64) bool {
++func (g *PossessionGranter) partsFull(user *UserState) bool {
++	return g.Limits.Parts > 0 && len(user.Parts) >= int(g.Limits.Parts)
++}
++
++// Auto-sale gets first refusal even at the limit. A sold roll needs no slot.
++func (g *PossessionGranter) GrantOrSellPartsDrop(user *UserState, possessionType model.PossessionType, partsId int32, raritySet, subCountSet map[int32]bool, nowMillis int64) bool {
+ 	ref, ok := g.PartsById[partsId]
+ 	if !ok {
+-		g.grantBareParts(user, partsId, nowMillis)
++		g.GrantFull(user, possessionType, partsId, 1, nowMillis)
+ 		return false
+ 	}
+ 
+@@ -731,8 +736,11 @@
+ 		return true
+ 	}
+ 
++	if g.partsFull(user) {
++		g.sendOverflow(user, possessionType, partsId, 1, nowMillis, GiftTextOverflow)
++		return false
++	}
+ 	g.createParts(user, partsId, ref, mainStatusId, subs, nowMillis)
+-
+ 	return false
+ }
+ 

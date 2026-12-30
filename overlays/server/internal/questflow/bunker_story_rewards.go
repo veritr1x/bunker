@@ -12,18 +12,12 @@ import (
 // would not summon into a full weapon storage, so a story weapon never met the
 // limit there. Bunker sends summons past it to the gift box, and a player who
 // summoned that early had Rion's weapon sent there too: the tutorial's Select
-// then did nothing. First-clear weapons and parts now always go to the
-// inventory, past the possession limit.
-
+// then did nothing. Only first-clear weapons bypass the inventory limit.
 func (h *QuestHandler) grantFirstClearReward(user *store.UserState, possType model.PossessionType, possId, count int32, nowMillis int64) {
 	switch possType {
 	case model.PossessionTypeWeapon, model.PossessionTypeWeaponEnhanced:
 		for range max(count, 1) {
 			h.Granter.GrantWeapon(user, possId, nowMillis)
-		}
-	case model.PossessionTypeParts, model.PossessionTypePartsEnhanced:
-		for range max(count, 1) {
-			h.Granter.GrantParts(user, possId, nowMillis)
 		}
 	default:
 		h.Granter.GrantFull(user, possType, possId, count, nowMillis)
