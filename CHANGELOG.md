@@ -4,6 +4,17 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.17.3 (2026-12-30)
+
+### Memoirs in Global and JP
+
+- **List/Sell** clears sold memoirs and updates Held and gold even if the game has to retry a sale. You can select the next batch without restarting. A retry pays for each memoir only once.
+- Large inventories take less time and memory to update. Sales, enhancements and new drops skip unchanged memoirs and substats when preparing the reply to the game.
+- Quest drops and first-clear rewards now respect the memoir storage limit. Auto-sale runs first. Any remaining memoirs that do not fit go to the **Gift Box**. Free a slot before claiming them.
+- If your save already has more than 999 memoirs, you keep them and their existing stats. You can sell the excess at your own pace. New overflow gifts follow the usual expiry dates.
+
+Use the matching [re[in]comp 1.16.3 player](https://github.com/veritr1x/reincomp/releases/tag/v1.16.3) or [rebuild from your own files](https://veritr1x.github.io/bunker/). On Switch, back up your folder and replace only the NRO. Keep your saves and `revision/0` in place.
+
 ## 2.17.2 (2026-12-30)
 
 ### Summons in Global and JP
