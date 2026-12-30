@@ -1,32 +1,32 @@
 {
-  "bunkerVersion": "2.17.2",
-  "kitAsset": "bunker-windows-browser-2.17.2-reincomp-1.16.2.zip",
-  "runtimeRevision": "39d56673fe151320246b025dd44c5d50eaab7d4d",
-  "runtimeManifestSHA256": "19e061142ee2cc2f96f3e091a07ee12c9d5e04b0957d41904cd0103fc9674daf",
-  "kitArchiveSHA256": "1d1e29f5e10e963e3fca4b4603f6f47cb8fee99ef6574e12f20e844a5720f570",
+  "bunkerVersion": "2.17.3",
+  "kitAsset": "bunker-windows-browser-2.17.3-reincomp-1.16.3.zip",
+  "runtimeRevision": "6ce350241c74138d4d2a69b2f872051714f3478c",
+  "runtimeManifestSHA256": "15664ff6bb9900ad78f348ce0e25a9b5a4d418bcafada6de657a1fa7b9608666",
+  "kitArchiveSHA256": "21a0a8a0ce95e5118840069815fecccf48a6c4703a0153c03f5773d0b815dc7e",
   "switchRelease": {
     "region": "global",
     "format": 3,
     "size": 163245379,
-    "sha256": "24aa7d4a7964469a4517b537fe8f65f187278d95a2af480efa45da743ca3bd4a"
+    "sha256": "2c18d2bd95b918aab17b8616f007735d481864205ee38f111d4e0ad81136ea1c"
   },
   "jp": {
     "windows": true,
-    "reincompVersion": "1.16.2",
-    "windowsRuntime": "3baceee477ad34fd0aa2e0ac9dc9803706322d085e1e970e44323769b1ea8ac8",
+    "reincompVersion": "1.16.3",
+    "windowsRuntime": "022674e70754131b561805b6f80758a73c11a82b8cafde871b82af0e7627e76a",
     "linuxRelease": {
-      "reincompVersion": "1.16.2",
-      "bunkerVersion": "2.17.2",
-      "asset": "reincomp-linux-jp-x86_64-1.16.2.tar.gz",
-      "sha256": "0c20868e1cab1fd2dad8d16a012d9f92364ff6167bb5a6ef7f6441df174392f0",
-      "size": 522896548
+      "reincompVersion": "1.16.3",
+      "bunkerVersion": "2.17.3",
+      "asset": "reincomp-linux-jp-x86_64-1.16.3.tar.gz",
+      "sha256": "8b6cb57a70a5427cee5d7f2316c0b742da7d7dbf79a55558153e5f909a268575",
+      "size": 522883498
     },
     "separateSite": true,
     "switchRelease": {
       "region": "jp",
       "format": 3,
       "size": 163245379,
-      "sha256": "ef72de4749bfbab965fa93f6414ea78a26eb629a9c4cc89387e0d1af10b89603"
+      "sha256": "1d43a3e7180cb72c8e8bc542209332ff33a28b5d7af6e543c4c412a1146e1756"
     }
   }
 }
