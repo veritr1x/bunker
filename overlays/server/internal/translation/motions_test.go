@@ -240,6 +240,52 @@ func entryDeps(t *testing.T, list []byte, id string) []uint64 {
 
 const ctrl01URL = "/rrrrr/unso-1-assetbundle/ctrl01?generation=1&alt=media"
 
+func TestStoryResetKeepsTheListedMotionsUntilTheNextList(t *testing.T) {
+	r := motionRoots(t)
+	list, err := os.ReadFile(filepath.Join(r.asset, "assets/revisions/0/list.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Both packs stay on throughout. One also replaces the controller that
+	// the story mod takes precedence over until Original takes effect.
+	installPackFor(t, r, "android", "art", giftID, "text)en)gift", []byte("ART"), list)
+	installPackFor(t, r, "android", "looks", "ctrl01", motionPath("ch001"), []byte("PACK"), list)
+	enable(t, r, "art", "looks")
+	on := startMotions(t, r, Motion{Family: "ch001", Donor: "ch020"})
+	h := on.Wrap(next(r))
+	rev, entries := listOf(t, get(t, h, listURL))
+	want := get(t, h, ctrl01URL)
+	if string(want) == "PACK" || md5Hex(want) != entries["ctrl01"].MD5 {
+		t.Fatal("initial list does not name the story controller")
+	}
+	checkHeld := func(tr *Translator) {
+		t.Helper()
+		if !bytes.Equal(get(t, tr.Wrap(next(r)), ctrl01URL), want) {
+			t.Fatal("the running game still needs its listed controller")
+		}
+		if _, sum, ok := tr.File("ctrl01"); !ok || sum != entries["ctrl01"].MD5 {
+			t.Fatalf("cache lookup lost the listed controller: %q", sum)
+		}
+	}
+	off := startMotions(t, r)
+	checkHeld(off)
+	// A second edit can rebuild motions.json before the game signs in.
+	checkHeld(startMotions(t, r, Motion{Family: "ch001", Donor: "ch008"}))
+	off = startMotions(t, r)
+	checkHeld(off)
+	h = off.Wrap(next(r))
+	nextRev, restored := listOf(t, get(t, h, "/v1/list/300116832/"+itoa(rev)))
+	if nextRev <= rev || restored["ctrl01"].MD5 != md5Hex([]byte("PACK")) ||
+		string(get(t, h, ctrl01URL)) != "PACK" || string(get(t, h, giftURL)) != "ART" {
+		t.Fatal("the new list should restore both packs")
+	}
+	for _, tr := range []*Translator{off, startMotions(t, r)} {
+		if _, sum, ok := tr.File("ctrl01"); !ok || sum != restored["ctrl01"].MD5 {
+			t.Fatal("cache still names the story controller after reset")
+		}
+	}
+}
+
 func TestMotionsReplaceOnlyAFamilyWithoutItsOwn(t *testing.T) {
 	r := motionRoots(t)
 	tr := startMotions(t, r, Motion{Family: "ch001", Donor: "ch020"}, Motion{Family: "ch008", Donor: "ch020"})

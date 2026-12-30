@@ -419,6 +419,42 @@ func donorClipPrefix(donor string) string {
 	return "3d)motion)" + donor + ")general)anim_tw_" + donor + "_"
 }
 
+// heldMotions looks up the files named by the game's last list. The bundles
+// stay on disk by MD5, but building another character overwrites motions.json.
+// Keep just the last served index across edits made before the next sign-in.
+func heldMotions(dir, id string) map[string]Entry {
+	if id == "" {
+		return nil
+	}
+	held := filepath.Join(dir, "held.json")
+	for _, path := range []string{held, filepath.Join(dir, "motions.json")} {
+		var index struct {
+			ID      string           `json:"id"`
+			Entries map[string]Entry `json:"entries"`
+		}
+		data, err := os.ReadFile(path)
+		if err != nil || json.Unmarshal(data, &index) != nil || index.ID != id || len(index.Entries) == 0 {
+			continue
+		}
+		for key, entry := range index.Entries {
+			if entry.ObjectID != key || !md5Pattern.MatchString(entry.MD5) {
+				delete(index.Entries, key)
+			}
+		}
+		if path != held {
+			data, err = json.Marshal(index)
+			if err == nil {
+				err = writeFileAtomic(held, data, 0644)
+			}
+			if err != nil {
+				log.Printf("[Motions] could not keep the last served index: %v", err)
+			}
+		}
+		return index.Entries
+	}
+	return nil
+}
+
 // buildMotions builds what wants asks for into dir and returns it; nil when
 // nothing is needed. A build already on disk is used as it is.
 //

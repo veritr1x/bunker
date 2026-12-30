@@ -45,12 +45,10 @@ type Translator struct {
 	pending       *Status   // ready, but the game still has the previous list
 	served        *Manifest // the build named by the last list served (nil: the originals)
 	done          chan struct{}
-	rewardsServed bool     // existing object IDs only after serving the patched list
-	banners       *Banners // Bunker's own banners (banners.go), added to every list served
-	motions       *Motions // field motions for the Story characters mod (motions.go), in every list served
-	// The list the game holds names the motions: until then their object ids
-	// mean the game files' own bundles, which is what an asset request gets.
-	motionsServed bool
+	rewardsServed bool             // existing object IDs only after serving the patched list
+	banners       *Banners         // Bunker's own banners (banners.go), added to every list served
+	motions       *Motions         // story motions for the next list
+	servedMotions map[string]Entry // controllers, scenes and clips in the last list sent to the game
 	// The texture packs switched on (textures.go), for platform's game files.
 	platform       string
 	texturesDir    string
@@ -145,11 +143,17 @@ func (t *Translator) Start() {
 		t.rewardsServed = b != nil && strings.Contains(t.storedState(), bannerMark+b.ID)
 	}
 	t.News = t.newsMedia(info.News)
+	// The running game can still request the previous character's clips
+	// while returning to title. A new build may replace motions.json.
+	heldID := t.storedID(motionMark)
+	t.servedMotions = heldMotions(t.motionsDir, heldID)
 	if m, err := buildMotions(t.assetsRevision, t.listPath, t.listMD5, t.motionsDir, t.wantMotions, t.wantStill); err != nil {
 		log.Printf("[Motions] off: %v", err)
 	} else if m != nil {
 		t.motions = m
-		t.motionsServed = strings.Contains(t.storedState(), motionMark+m.ID)
+		if m.ID == heldID {
+			t.servedMotions = m.Entries
+		}
 	}
 	if x, err := buildTextures(t.texturesDir, t.platform, t.listPath); err != nil {
 		log.Printf("[Textures] off: %v", err)
@@ -158,7 +162,7 @@ func (t *Translator) Start() {
 		t.texturesServed = strings.Contains(t.storedState(), textureMark+x.ID)
 	}
 	if !t.texturesServed {
-		t.heldTextures = heldTextures(t.texturesDir, t.platform, t.listPath, t.storedTextures())
+		t.heldTextures = heldTextures(t.texturesDir, t.platform, t.listPath, t.storedID(textureMark))
 	}
 	t.dropRemovedPacks()
 	if id := t.storedFingerprint(); id != "" {
@@ -274,10 +278,9 @@ func (t *Translator) storedState() string {
 	return s.Fingerprint
 }
 
-// storedTextures is the id of the texture packs' files in the list the game
-// holds; "" when it names none.
-func (t *Translator) storedTextures() string {
-	_, rest, found := strings.Cut(t.storedState(), textureMark)
+// storedID is the marked component of the last list served, or "" if absent.
+func (t *Translator) storedID(mark string) string {
+	_, rest, found := strings.Cut(t.storedState(), mark)
 	if !found {
 		return ""
 	}
@@ -519,7 +522,10 @@ func (t *Translator) serveList(w http.ResponseWriter, r *http.Request, next http
 					t.pending = nil
 				}
 				t.rewardsServed = t.banners != nil
-				t.motionsServed = t.motions != nil
+				t.servedMotions = nil
+				if t.motions != nil {
+					t.servedMotions = t.motions.Entries
+				}
 				t.texturesServed = t.textures != nil
 				t.heldTextures = nil // the game holds this list now
 				var packs []string
@@ -560,10 +566,8 @@ func (t *Translator) File(objectID string) (path, md5 string, ok bool) {
 			return filepath.Join(t.bannersDir, b.ID, objectID+".assetbundle"), e.MD5, true
 		}
 	}
-	if m := t.motions; m != nil && t.motionsServed {
-		if e, found := m.Entries[objectID]; found {
-			return filepath.Join(t.motionsDir, e.MD5+".assetbundle"), e.MD5, true
-		}
+	if e, found := t.servedMotions[objectID]; found {
+		return filepath.Join(t.motionsDir, e.MD5+".assetbundle"), e.MD5, true
 	}
 	// Last, as in the list: the language pack's and the motions' entries are laid over the packs'.
 	if x := t.servedTextures(); x != nil {
@@ -592,10 +596,8 @@ func (t *Translator) serveAsset(w http.ResponseWriter, r *http.Request, id strin
 			dir = filepath.Join(t.buildsDir, m.ID)
 		}
 	}
-	if m := t.motions; dir == "" && m != nil && t.motionsServed {
-		if e, ok := m.Entries[id]; ok {
-			dir, name = t.motionsDir, e.MD5
-		}
+	if e, ok := t.servedMotions[id]; dir == "" && ok {
+		dir, name = t.motionsDir, e.MD5
 	}
 	// A banner's object id names its bytes, so a game asking for it was given a list naming them.
 	if b := t.banners; dir == "" && b != nil {
