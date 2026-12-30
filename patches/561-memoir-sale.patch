@@ -1,0 +1,118 @@
+diff --git a/server/internal/userdata/changed_tables.go b/server/internal/userdata/changed_tables.go
+--- a/server/internal/userdata/changed_tables.go
++++ b/server/internal/userdata/changed_tables.go
+@@ -363,6 +363,8 @@
+ 			var beforeJSON, afterJSON string
+ 			if table == "IUserMission" && before.UserId == after.UserId {
+ 				beforeJSON, afterJSON = missionDeltaInputs(*before, *after)
++			} else if (table == "IUserParts" || table == "IUserPartsStatusSub") && before.UserId == after.UserId {
++				beforeJSON, afterJSON = memoirDeltaInputs(table, *before, *after)
+ 			} else {
+ 				afterJSON, beforeJSON = projectTable(table, *after), projectTable(table, *before)
+ 			}
+diff --git a/server/internal/interceptor/diff.go b/server/internal/interceptor/diff.go
+--- a/server/internal/interceptor/diff.go
++++ b/server/internal/interceptor/diff.go
+@@ -123,12 +123,12 @@
+ 	return false
+ }
+ 
+-// These handlers produce their own complete save diff. Memoir sale settings
++// These handlers produce their own complete save diff. Memoir sales and settings
+ // track missions in the same transaction. Updating a gimmick sequence only
+ // adds that sequence and has no mission changes.
+ func handlerDiffsItself(method string) bool {
+ 	switch method {
+-	case pb.GimmickService_UpdateSequence_FullMethodName, pb.QuestService_SetAutoSaleSetting_FullMethodName:
++	case pb.GimmickService_UpdateSequence_FullMethodName, pb.QuestService_SetAutoSaleSetting_FullMethodName, pb.PartsService_Sell_FullMethodName:
+ 		return true
+ 	}
+ 	return false
+diff --git a/server/internal/service/parts.go b/server/internal/service/parts.go
+--- a/server/internal/service/parts.go
++++ b/server/internal/service/parts.go
+@@ -12,10 +12,12 @@
+ 	"lunar-tear/server/internal/campaign"
+ 	"lunar-tear/server/internal/gametime"
+ 	"lunar-tear/server/internal/masterdata"
++	"lunar-tear/server/internal/missions"
+ 	"lunar-tear/server/internal/model"
+ 	"lunar-tear/server/internal/partslottery"
+ 	"lunar-tear/server/internal/runtime"
+ 	"lunar-tear/server/internal/store"
++	"lunar-tear/server/internal/userdata"
+ )
+ 
+ const partsMaxLevel = int32(15)
+@@ -89,7 +91,20 @@
+ 	config := cat.GameConfig
+ 	userId := CurrentUserId(ctx, s.users, s.sessions)
+ 
+-	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
++	var before store.UserState
++	tracker := missions.Current()
++	after, err := s.users.UpdateUser(userId, func(user *store.UserState) {
++		// Keep the sale, mission updates and response on one snapshot. A
++		// timed-out client can retry as soon as the sale commits.
++		store.LinkQuests(user)
++		before = store.CloneUserState(*user)
++		sold := make(map[string]bool, len(req.UserPartsUuid))
++		equipped := make(map[string]bool)
++		for _, ids := range user.DeckParts {
++			for _, id := range ids {
++				equipped[id] = true
++			}
++		}
+ 		totalGold := int32(0)
+ 		for _, uuid := range req.UserPartsUuid {
+ 			part, ok := user.Parts[uuid]
+@@ -97,8 +112,8 @@
+ 				log.Printf("[PartsService] Sell: uuid=%s not found, skipping", uuid)
+ 				continue
+ 			}
+-			if part.IsProtected {
+-				log.Printf("[PartsService] Sell: uuid=%s is protected, skipping", uuid)
++			if part.IsProtected || equipped[uuid] {
++				log.Printf("[PartsService] Sell: uuid=%s is protected or equipped, skipping", uuid)
+ 				continue
+ 			}
+ 
+@@ -117,24 +132,32 @@
+ 			gold := sellFunc.Evaluate(part.Level)
+ 			totalGold += gold
+ 			delete(user.Parts, uuid)
+-			for k := range user.PartsStatusSubs {
+-				if k.UserPartsUuid == uuid {
+-					delete(user.PartsStatusSubs, k)
+-				}
+-			}
++			sold[uuid] = true
+ 			log.Printf("[PartsService] Sell: uuid=%s partsId=%d level=%d -> %d gold", uuid, part.PartsId, part.Level, gold)
+ 		}
+ 
++		for k := range user.PartsStatusSubs {
++			if sold[k.UserPartsUuid] {
++				delete(user.PartsStatusSubs, k)
++			}
++		}
+ 		if totalGold > 0 {
+ 			user.ConsumableItems[config.ConsumableItemIdForGold] += totalGold
+ 			log.Printf("[PartsService] Sell: total gold +%d", totalGold)
+ 		}
++		if tracker != nil {
++			now := gametime.NowMillis()
++			tracker.Track(&before, user, pb.PartsService_Sell_FullMethodName, req, now)
++			OpenLimitedOffers(user, now)
++		}
+ 	})
+ 	if err != nil {
+ 		return nil, fmt.Errorf("parts sell: %w", err)
+ 	}
+ 
+-	return &pb.PartsSellResponse{}, nil
++	includeRetriedMemoirs(&before, &after, req.UserPartsUuid, config.ConsumableItemIdForGold)
++	changed := userdata.ChangedTables(&before, &after)
++	return &pb.PartsSellResponse{DiffUserData: userdata.ComputeDelta(&before, &after, changed)}, nil
+ }
+ 
+ func (s *PartsServiceServer) Enhance(ctx context.Context, req *pb.PartsEnhanceRequest) (*pb.PartsEnhanceResponse, error) {
