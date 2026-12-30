@@ -4,6 +4,20 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.17.2 (2026-12-30)
+
+### Summons in Global and JP
+
+- **Pod Programs → Content** now shows character and weapon pools separately. Open a step-up banner to see which costumes or weapons are guaranteed on each step. The Archive lists the steps where a costume can appear.
+- A costume released on the same day as a different banner no longer joins that banner just because the dates match. Reruns that reuse the same artwork keep their own lineups. Limited costumes stay out of the regular pool unless the banner explicitly includes them.
+- The Countdown Summons are back in both editions, including the seven weekly lineups and the combined lineup.
+
+### Story animations
+
+- When you restore **Original** in Pod Programs, the game can still load the story animations it was using on the way back to the title screen. This also works with texture packs enabled and when you change the setting again before signing in.
+
+Use the matching [re[in]comp 1.16.2 player](https://github.com/veritr1x/reincomp/releases/tag/v1.16.2) or [rebuild from your own files](https://veritr1x.github.io/bunker/). On Switch, back up your folder and replace only the NRO. Keep your saves and `revision/0` in place.
+
 ## 2.17.1 (2026-12-29)
 
 ### Story recovery
