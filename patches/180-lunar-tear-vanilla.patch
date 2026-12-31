@@ -31,7 +31,7 @@ index f51061360fd5db10fd9cd9a58febbbd1d835b7dc..b098beaeb158e92ab404c07f78438fc1
 +		// Upstream's order (recovery first, TimeSync before the session check),
 +		// with Bunker's session check (upstream's plus the return to the title
 +		// screen), its missions engine inside the diff, and its original-dates view.
-+		grpc.ChainUnaryInterceptor(interceptor.Recovery, interceptor.Platform, interceptor.Logging, interceptor.TimeSync, interceptor.RequireSession(userStore), diffInterceptor, interceptor.NewMissionInterceptor(userStore, userStore), interceptor.ViewTimes),
++		grpc.ChainUnaryInterceptor(interceptor.Recovery, interceptor.Platform, interceptor.Logging, interceptor.TimeSync, interceptor.RequireSession(userStore), interceptor.RetryChanges(), diffInterceptor, interceptor.NewMissionInterceptor(userStore, userStore), interceptor.ViewTimes),
  		grpc.UnknownServiceHandler(interceptor.UnknownService),
  	)
  
