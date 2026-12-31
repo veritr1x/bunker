@@ -536,8 +536,9 @@ class TestPage:
         html = render()
         assert 'name="battleMods" checked' in html
         assert 'name="realTimeBattles"' not in html
-        for name in ("noDeath", "oneHit", "zeroCooldown"):
+        for name, label in (("noDeath", "No Death"), ("oneHit", "One Hit"), ("zeroCooldown", "Zero Cooldown")):
             assert f'name="{name}">' in html
+            assert f"<strong>{label}</strong>" in html
 
         form = _AsyncForm({"battleOriginal": "", "battleMods": "on", "noDeath": "on", "zeroCooldown": "on"})
         request = SimpleNamespace(form=form)

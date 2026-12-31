@@ -144,7 +144,8 @@
     <input type="hidden" name="battleOriginal" value="{{ battle_mods|default([])|sort|join(',') }}">
     <label class="choice"><input type="checkbox" name="battleMods"{% if "disabled" not in battle_mods %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.battle_mods") }}</strong>{{ info(t("pods.mods.mod.battle_mods_info")) }}</span></label>
     {% for name, key in (battle_options|default({})).items() %}
-    <label class="choice"><input type="checkbox" data-battle-option name="{{ name }}"{% if key in battle_mods %} checked{% endif %}><span><strong>{{ t("pods.mods.mod." ~ key) }}</strong>{{ info(t("pods.mods.mod." ~ key ~ "_info")) }}</span></label>
+    {% set option_key = "pods.mods.mod." ~ key %}
+    <label class="choice"><input type="checkbox" data-battle-option name="{{ name }}"{% if key in battle_mods %} checked{% endif %}><span><strong>{{ t(option_key) }}</strong>{{ info(t(option_key ~ "_info")) }}</span></label>
     {% endfor %}
     {% if real_time_controls %}
     <label class="choice"><input type="checkbox" name="realTimeBattles"{% if real_time %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.real_time") }}</strong>{{ info(t("pods.mods.mod.real_time_info")) }}</span></label>
