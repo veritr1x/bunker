@@ -4,6 +4,20 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.18.0 (2027-01-01)
+
+### Battle Mods and Eco Mode
+
+- Open **Pod Programs › Mods › Battle** to set **No Death**, **One Hit** and **Zero Cooldown** for your next battle. Turn off **Enable Battle Mods** to hide the **MODS** button and pause all three effects without losing your choices. The button starts on and the effects start off.
+- Tap **MODS** during a fight to pause and change the settings immediately. Remember to turn off **No Death** for battles you need to lose.
+- In Eco Mode, the battle controls adjust to the space available. The Auto Round label and lap count stay together on one line.
+
+### Purchases and inventory
+
+- If a reply arrives late and the game quickly retries the same request, Bunker can now return the original rewards and inventory changes. This prevents a duplicate purchase or a second change to your items when the first request already succeeded.
+
+Use the matching [re[in]comp 1.17.0 player](https://github.com/veritr1x/reincomp/releases/tag/v1.17.0) or [rebuild from your own files](https://veritr1x.github.io/bunker/). On Switch, back up your folder and replace only the NRO. Keep your saves and `revision/0` in place.
+
 ## 2.17.3 (2026-12-30)
 
 ### Memoirs in Global and JP
