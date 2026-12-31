@@ -8,7 +8,8 @@
 
 // The three work in every battle the game works out on the device; each is off until the player turns it on
 // (a scripted fight may count on a defeat or on an enemy surviving a hit).
-typedef struct { int no_death, one_hit, zero_cooldown; } BattleMods;
+// An absent disabled flag keeps the button and existing preferences working on upgrade.
+typedef struct { int no_death, one_hit, zero_cooldown, disabled; } BattleMods;
 
 // No death raises the player's max and current HP to this; far below
 // INT32_MAX, so the game's arithmetic cannot overflow.
@@ -16,10 +17,10 @@ typedef struct { int no_death, one_hit, zero_cooldown; } BattleMods;
 // The max HP of a team's filler slots (actors that are not characters).
 #define BATTLE_MODS_FILLER_HP 1234567890
 
-/** key=on|off lines (no_death, one_hit, zero_cooldown); a value other than on is off. Other keys are skipped: the
+/** key=on|off lines (no_death, one_hit, zero_cooldown, disabled); a value other than on is off. Other keys are skipped: the
  * story line of an older file, from when the mods were the Arena's unless asked for, changes nothing. */
 void battle_mods_parse(const char *text, BattleMods *out);
-/** The three lines, in that order; the length written, or -1 when buf is too small. */
+/** The three choices and optional disabled flag. Returns the length written or -1 if buf is too small. */
 int battle_mods_format(const BattleMods *mods, char *buf, size_t len);
 /** All off and -1 when the file is missing or unreadable. */
 int battle_mods_load(const char *path, BattleMods *out);

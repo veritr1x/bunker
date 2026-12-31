@@ -92,7 +92,6 @@ static void (*update_original)(void *self, Method *method);
 static void (*hud_hook)(void *presenter);
 static char settings_path[1024];
 static BattleMods mods;    // the settings
-static BattleMods personal;
 static ExternalPlayer profile;
 static BattleMods active;  // what this frame applies
 
@@ -223,7 +222,19 @@ static int frames_since_look;
 #define MAX_ACTORS 32
 static struct { void *actor; int32_t real_max; } recorded[MAX_ACTORS];
 
+// Pick up Pod Programs edits between battles. Keep session-only changes to
+// pack-controlled options until the player restarts.
+static void read_battle_preferences(void) {
+    BattleMods personal;
+    battle_mods_load(settings_path, &personal);
+    mods.disabled = personal.disabled;
+    if (profile.no_death < 0) mods.no_death = personal.no_death;
+    if (profile.one_hit < 0) mods.one_hit = personal.one_hit;
+    if (profile.zero_cooldown < 0) mods.zero_cooldown = personal.zero_cooldown;
+}
+
 static void new_battle(void *record) {
+    if (record) read_battle_preferences();
     battle = record;
     arena = -1;
     refused = 0;
@@ -366,7 +377,7 @@ static void tick(void) {
         say(arena ? "Battle mods: Arena battle" : "Battle mods: not an Arena battle");
     }
     if (refused) return;
-    active = mods;
+    active = mods.disabled ? (BattleMods){0} : mods;
     // Nothing on and nothing to give back: leave the battle alone.
     if (!active.no_death && !active.one_hit && !active.zero_cooldown && !any_recorded()) return;
     void *bargs[] = {record};
@@ -409,7 +420,7 @@ void *battle_mods_context(void) {
 
 int battle_mods_in_arena(void) { return battle && arena == 1 && !refused; }
 
-int battle_mods_available(void) { return battle && !refused && arena >= 0; }
+int battle_mods_available(void) { return !mods.disabled && battle && !refused && arena >= 0; }
 
 static void update_hook(void *self, Method *m) {
     update_original(self, m);
@@ -422,12 +433,14 @@ static void update_hook(void *self, Method *m) {
 BattleMods battle_mods_get(void) { return mods; }
 
 void battle_mods_set(BattleMods next) {
+    // Merge only the tapped options. The page may already have saved other
+    // choices for the next battle, including the master switch.
+    BattleMods personal;
+    battle_mods_load(settings_path, &personal);
+    if (profile.no_death < 0 && mods.no_death != next.no_death) personal.no_death = next.no_death;
+    if (profile.one_hit < 0 && mods.one_hit != next.one_hit) personal.one_hit = next.one_hit;
+    if (profile.zero_cooldown < 0 && mods.zero_cooldown != next.zero_cooldown) personal.zero_cooldown = next.zero_cooldown;
     mods = next;
-    // Tapping a pack-controlled switch changes this session only. A tap on
-    // another switch must never copy the external preferences into the save.
-    if (profile.no_death < 0) personal.no_death = next.no_death;
-    if (profile.one_hit < 0) personal.one_hit = next.one_hit;
-    if (profile.zero_cooldown < 0) personal.zero_cooldown = next.zero_cooldown;
     if (battle_mods_save(settings_path, &personal)) say("Battle mods: the settings could not be saved");
 }
 
@@ -465,11 +478,11 @@ int battle_mods_init(void *(*resolve)(const char *name), void (*log)(const char 
     report = log;
     if (!path || strlen(path) >= sizeof settings_path) return -1;
     snprintf(settings_path, sizeof settings_path, "%s", path);
-    battle_mods_load(settings_path, &personal);
     profile = external_player(settings_path);
-    mods.no_death = external_switch(personal.no_death, profile.no_death);
-    mods.one_hit = external_switch(personal.one_hit, profile.one_hit);
-    mods.zero_cooldown = external_switch(personal.zero_cooldown, profile.zero_cooldown);
+    mods.no_death = profile.no_death;
+    mods.one_hit = profile.one_hit;
+    mods.zero_cooldown = profile.zero_cooldown;
+    read_battle_preferences();
 #ifdef BUNKER_REAL_TIME
     real_time_init(resolve, log, path);
 #endif

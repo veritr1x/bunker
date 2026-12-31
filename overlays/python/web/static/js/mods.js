@@ -34,9 +34,9 @@
       if(pick?.dataset.kind==="main"&&!raw)return w.useDefault;
       return looks?.named(raw,pick?.dataset.kind)||raw||w.original;
     };
-    const dirty=()=>settings.filter(n=>initial.get(n)!==value(n));
+    const dirty=()=>settings.filter(n=>!n.disabled&&initial.get(n)!==value(n));
     const changedLines=(items=dirty())=>box("md-diff",...items.map(n=>metric(nameOf(n),lineValue(n,initial.get(n))+" → "+lineValue(n,value(n)))));
-    const isOn=n=>n.type==="checkbox"?n.checked:n.tagName==="SELECT"?Number(n.value)>1:!!n.value;
+    const isOn=n=>n.type==="checkbox"?n.checked&&!n.disabled:n.tagName==="SELECT"?Number(n.value)>1:!!n.value;
     const total=make("strong"),totalNote=note("");
     const heading=$(":scope > h1",main);
     if(heading)heading.hidden=true;
@@ -54,7 +54,7 @@
     const scope=note(w.allPlayers);
     const presetBar=box("md-preset-bar",make("small","md-label",w.preset));
     const discard=button("p-outline md-discard",w.discard,()=>{
-      for(const n of dirty()){
+      for(const n of settings){
         const was=initial.get(n);
         if(n.type==="checkbox")n.checked=was;else n.value=was;
       }
@@ -342,12 +342,13 @@
       if(back){
         for(const [key,val] of back.changes||[]){
           const n=settings.find(el=>el.name===key);
-          if(!n||n.disabled)continue;
+          if(!n||(n.disabled&&!n.hasAttribute("data-battle-option")))continue;
           if(n.type==="checkbox")n.checked=!!val;
           else if(n.tagName==="SELECT"){if(Array.from(n.options).some(o=>o.value===val))n.value=val}
           else if(!val||val===String(looks.keep)||looks.looks[val])n.value=val;
         }
         for(const f of storyFields)looks.show(f);
+        form.dispatchEvent(new Event("change",{bubbles:true}));
         query.value=back.query||"";roleScope.value=back.filter||"";
         current=pane(back.group)||current;
         const target=storyFields.find(f=>f.id===back.picker?.role);
@@ -464,7 +465,7 @@
       $("span",changed).textContent=w.unsaved+" · "+edits.length;
       for(const el of steppers)el.sync();
       for(const r of rows){
-        r.on=r.fields.some(isOn);r.changed=r.fields.some(n=>initial.get(n)!==value(n));
+        r.on=r.fields.some(isOn);r.changed=r.fields.some(n=>edits.includes(n));
         r.el.classList.toggle("md-on",r.on);r.el.classList.toggle("md-changed",r.changed);
       }
       total.textContent=rows.filter(r=>r.on).length;

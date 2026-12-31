@@ -12,6 +12,7 @@
   .bonus b{font-size:var(--fs-display);letter-spacing:.06em}
   .bonus.paused b{text-decoration:line-through;opacity:.5}
   .setting .note{display:block;margin-top:4px}
+  .mods-group label.choice:has([data-battle-option]:disabled){opacity:.62;cursor:default}
   .story-each > summary{cursor:pointer;padding:12px 0;font-weight:700}
   .story-each .story-others{margin:14px 0 2px}
   .story-reset{margin:10px 0 4px;align-items:center}
@@ -137,15 +138,20 @@
   </div>
   </details>
   {% endfor %}
-  {% if real_time_controls %}
   <details class="mods-group" data-group="battle" open>
   <summary class="bracket-header" data-toc="{{ t("pods.mods.group.battle") }}">{{ t("pods.mods.group.battle") }}<span class="fold" aria-hidden="true"></span></summary>
   <div class="panel">
+    <input type="hidden" name="battleOriginal" value="{{ battle_mods|default([])|sort|join(',') }}">
+    <label class="choice"><input type="checkbox" name="battleMods"{% if "disabled" not in battle_mods %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.battle_mods") }}</strong>{{ info(t("pods.mods.mod.battle_mods_info")) }}</span></label>
+    {% for name, key in (battle_options|default({})).items() %}
+    <label class="choice"><input type="checkbox" data-battle-option name="{{ name }}"{% if key in battle_mods %} checked{% endif %}><span><strong>{{ t("pods.mods.mod." ~ key) }}</strong>{{ info(t("pods.mods.mod." ~ key ~ "_info")) }}</span></label>
+    {% endfor %}
+    {% if real_time_controls %}
     <label class="choice"><input type="checkbox" name="realTimeBattles"{% if real_time %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.real_time") }}</strong>{{ info(t("pods.mods.mod.real_time_info")) }}</span></label>
     <p class="note">{{ t("pods.mods.mod.real_time_touch") if real_time_controls == "touch" else t("pods.mods.mod.real_time_desktop") }}</p>
+    {% endif %}
   </div>
   </details>
-  {% endif %}
   <details class="mods-group" data-group="startup" open>
   <summary class="bracket-header" data-toc="{{ t("pods.mods.group.startup") }}">{{ t("pods.mods.group.startup") }}<span class="fold" aria-hidden="true"></span></summary>
   <div class="panel">
@@ -311,6 +317,14 @@
   // The bonus line follows the form before it is saved.
   const HARD = {{ hard_enemies|tojson }}, PAUSED_TODAY = {{ new_day|default(false)|tojson }};
   const form = document.getElementById("mods-form");
+  function battleOptions() {
+    const enabled = form.elements.battleMods.checked;
+    form.querySelectorAll("[data-battle-option]").forEach(input => {
+      input.disabled = !enabled;
+    });
+  }
+  form.addEventListener("change", battleOptions);
+  battleOptions();
   const BONUS_OFF = {{ t("pods.mods.bonus_off")|tojson }}, BONUS_PAUSED_COMFORT = {{ t("pods.mods.bonus_paused_comfort")|tojson }},
         BONUS_PAUSED_NEW_DAY = {{ t("pods.mods.bonus_paused_new_day")|tojson }}, BONUS_EARNED = {{ t("pods.mods.bonus_earned")|tojson }};
   function update() {

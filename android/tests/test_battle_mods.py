@@ -66,6 +66,16 @@ class TestSettings:
         assert out.split() == ["0", "0", "1", "1", "0"]
         assert saved["mods.conf"] == "no_death=on\none_hit=on\nzero_cooldown=off\n"
 
+    def test_master_switch_defaults_on_and_preserves_choices(self):
+        out, saved = run(
+            'BattleMods m; battle_mods_load("legacy.conf", &m); printf("%d ", m.disabled);'
+            'm.disabled = 1; battle_mods_save("mods.conf", &m); battle_mods_load("mods.conf", &m);'
+            'printf("%d %d %d", m.disabled, m.no_death, m.one_hit);',
+            {"legacy.conf": "no_death=on\none_hit=off\n"},
+        )
+        assert out == "0 1 1 0"
+        assert "disabled=on\n" in saved["mods.conf"]
+
     def test_missing_or_truncated_file(self):
         out, _ = run('BattleMods m = {1, 1, 1}; int r = battle_mods_load("missing.conf", &m); ' + PRINT)
         assert out.split() == ["-1", "0", "0", "0"]

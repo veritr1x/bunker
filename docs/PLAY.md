@@ -190,14 +190,12 @@ When there's no known link, both choices use the same date.
   The target reads **WEAK** or **RESIST** according to the game's affinities. A counter shows
   your hits in a row: every fifth (fourth with a staff or gun) halves the wait before
   your next attack, and fists always wait less. Being hit ends the run.
-- **Battle mods** (in the game, not Pod Programs): in every battle (the Arena, quests, the
-  story, Subjugation) a **MODS** button beside
-  fast-forward opens **BATTLE MODS**, the game's own dialog, with No death (your characters
-  cannot be defeated), One hit (any hit defeats an opponent) and Zero cooldown (your skills
-  are always ready). Each takes effect at once, mid-battle too; the battle pauses while the
-  dialog is open. The choices are kept for later battles and after a restart, and all three
-  are off at first. A fight the story means you to lose may not play out as written with a
-  mod on: turn it off there with the same button.
+- **Battle Mods** are under **Pod Programs › Mods › Battle**. Turn off **Enable Battle Mods**
+  to hide **MODS** and pause all three effects while keeping your choices. Changes saved here
+  apply in the next battle. The button starts on and the three effects start off.
+  **No Death** keeps your party alive, **One Hit** defeats an opponent with any hit and
+  **Zero Cooldown** keeps your skills ready. Tap **MODS** during a battle to pause it and
+  change the same options immediately. Turn off **No Death** for fights you need to lose.
 - **Free camera** works in the story's 3D scenes and the 3D Viewer. Enable it under
   **Mods › Camera**, then tap **CAM**, press both sticks or press **F6** on desktop.
   Drag on the left to move and on the right to look. On a controller, the left stick

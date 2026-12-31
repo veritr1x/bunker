@@ -31,14 +31,15 @@ void battle_mods_parse(const char *text, BattleMods *out) {
             if (equals(ks, ke, "no_death")) out->no_death = on;
             else if (equals(ks, ke, "one_hit")) out->one_hit = on;
             else if (equals(ks, ke, "zero_cooldown")) out->zero_cooldown = on;
+            else if (equals(ks, ke, "disabled")) out->disabled = on;
         }
         line = next ? next + 1 : NULL;
     }
 }
 
 int battle_mods_format(const BattleMods *mods, char *buf, size_t len) {
-    int n = snprintf(buf, len, "no_death=%s\none_hit=%s\nzero_cooldown=%s\n", mods->no_death ? "on" : "off",
-                     mods->one_hit ? "on" : "off", mods->zero_cooldown ? "on" : "off");
+    int n = snprintf(buf, len, "no_death=%s\none_hit=%s\nzero_cooldown=%s\n%s", mods->no_death ? "on" : "off",
+                     mods->one_hit ? "on" : "off", mods->zero_cooldown ? "on" : "off", mods->disabled ? "disabled=on\n" : "");
     return n < 0 || (size_t)n >= len ? -1 : n;
 }
 
@@ -59,7 +60,8 @@ int battle_mods_load(const char *path, BattleMods *out) {
 int battle_mods_save(const char *path, const BattleMods *mods) {
     char text[128], temp[1100];
     int n = battle_mods_format(mods, text, sizeof text);
-    if (!path || n < 0 || snprintf(temp, sizeof temp, "%s.tmp", path) >= (int)sizeof temp) return -1;
+    // Pod Programs can save this same file using its own .tmp sibling.
+    if (!path || n < 0 || snprintf(temp, sizeof temp, "%s.game.tmp", path) >= (int)sizeof temp) return -1;
     FILE *file = fopen(temp, "w");
     if (!file) return -1;
     int ok = fwrite(text, 1, (size_t)n, file) == (size_t)n;

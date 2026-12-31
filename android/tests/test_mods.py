@@ -396,6 +396,7 @@ class TestPage:
                 story_picked=story.picked(settings),
                 story_keep=story.KEEP,
                 startup=startup,
+                battle_options=android_mods.BATTLE_OPTIONS,
                 **extra,
                 **android_mods.bonus_view(settings, paused),
             )
@@ -525,6 +526,49 @@ class TestPage:
                 assert 'data-group="interface" open data-comfort' not in html
                 assert 'data-group="quests" open data-comfort' in html
             assert not path.exists()
+
+    def test_battle_mods_share_the_hud_file_and_keep_choices_while_disabled(self, render, monkeypatch, tmp_path):
+        save = _SaveSettings()
+        monkeypatch.setattr(android_mods.config, "GAME_DB_PATH", tmp_path / "game.db")
+        monkeypatch.setattr(android_mods, "save_settings", save)
+        monkeypatch.setattr(android_mods, "read_settings", lambda: dict(android_mods.OFF))
+        path = tmp_path / "battle_mods.conf"
+        html = render()
+        assert 'name="battleMods" checked' in html
+        assert 'name="realTimeBattles"' not in html
+        for name in ("noDeath", "oneHit", "zeroCooldown"):
+            assert f'name="{name}">' in html
+
+        form = _AsyncForm({"battleOriginal": "", "battleMods": "on", "noDeath": "on", "zeroCooldown": "on"})
+        request = SimpleNamespace(form=form)
+        response = asyncio.run(android_mods.save(request))
+        message = parse_qs(urlparse(response.headers["location"]).query)["message"][0]
+        assert "next battle" in message
+        assert save.calls[-1] == android_mods.OFF
+        assert android_mods.read_switches(path) == {"no_death", "zero_cooldown"}
+        form.values = {"battleOriginal": "no_death,zero_cooldown"}
+        asyncio.run(android_mods.save(request))
+        html = render(battle_mods=android_mods.read_switches(path))
+        assert 'name="battleMods">' in html
+        assert 'name="noDeath" checked' in html and 'name="zeroCooldown" checked' in html
+        assert 'name="battleOriginal" value="disabled,no_death,zero_cooldown"' in html
+        form.values = {"name": "original"}
+        asyncio.run(android_mods.preset(request))
+        assert android_mods.read_switches(path) == {"disabled", "no_death", "zero_cooldown"}
+        form.values = {"battleOriginal": "disabled,no_death,zero_cooldown", "battleMods": "on", "oneHit": "on"}
+        asyncio.run(android_mods.save(request))
+        assert android_mods.read_switches(path) == {"one_hit"}
+
+    def test_battle_mods_save_merges_only_edits_since_the_page_opened(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(android_mods.config, "GAME_DB_PATH", tmp_path / "game.db")
+        path = tmp_path / "battle_mods.conf"
+        path.write_text("no_death=on\none_hit=on\nzero_cooldown=off\n")
+        # One Hit was turned on in the HUD after Pod Programs opened.
+        form = {"battleOriginal": "no_death", "battleMods": "on", "noDeath": "on"}
+        assert not android_mods.save_battle_mods({})
+        assert not android_mods.save_battle_mods(form)
+        assert android_mods.save_battle_mods({**form, "zeroCooldown": "on"})
+        assert android_mods.read_switches(path) == {"no_death", "one_hit", "zero_cooldown"}
 
     def test_real_time_follows_host_support_and_is_not_part_of_a_preset(self, render, monkeypatch):
         with tempfile.TemporaryDirectory() as tmp:

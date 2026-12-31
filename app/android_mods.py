@@ -116,6 +116,39 @@ def free_camera_path():
     return config.GAME_DB_PATH.parent / "free_cam.conf"
 
 
+def battle_mods_path():
+    """Shared with the in-battle MODS dialog."""
+    return config.GAME_DB_PATH.parent / "battle_mods.conf"
+
+
+BATTLE_OPTIONS = {"noDeath": "no_death", "oneHit": "one_hit", "zeroCooldown": "zero_cooldown"}
+
+
+def save_battle_mods(form):
+    """Merge edits with any in-game changes made since the page opened."""
+    if "battleOriginal" not in form:
+        return False  # An older page has no Battle Mods controls.
+    original = set(form["battleOriginal"].split(","))
+    path = battle_mods_path()
+    current = read_switches(path)
+    updated = current.copy()
+    enabled = form.get("battleMods") == "on"
+    choices = {"disabled": not enabled}
+    if enabled:
+        choices.update({key: form.get(name) == "on" for name, key in BATTLE_OPTIONS.items()})
+    for key, on in choices.items():
+        if on == (key in original):
+            continue
+        if on:
+            updated.add(key)
+        else:
+            updated.discard(key)
+    if updated == current:
+        return False
+    write_switches(path, updated)
+    return True
+
+
 def real_time_path():
     """Path of the real-time battles configuration file."""
     return config.GAME_DB_PATH.parent / "real_time_battles.conf"
@@ -301,6 +334,8 @@ def view(request: Request, message: str = "", error: str = ""):
             "free_camera_offered": free_camera_offered(request),
             "free_camera": read_switch(free_camera_path()),
             "startup": read_switches(startup_path()),
+            "battle_mods": read_switches(battle_mods_path()),
+            "battle_options": BATTLE_OPTIONS,
             "real_time_controls": real_time_controls(request),
             "real_time": read_switch(real_time_path()),
             "presets": PRESETS,
@@ -373,6 +408,7 @@ async def save(request: Request):
         changed = startup != read_switches(startup_path())
         if changed:
             write_switches(startup_path(), startup)
+        mods_changed = save_battle_mods(form)
         battle_changed = False
         if real_time_controls(request):
             enabled = form.get("realTimeBattles") == "on"
@@ -386,6 +422,9 @@ async def save(request: Request):
         message = bunker_text.t("pods.mods.saved_startup", saved=message if reapplied else bunker_text.t("pods.mods.saved"))
     if battle_changed:
         message = bunker_text.t("pods.mods.saved_battle", saved=message if reapplied or changed else bunker_text.t("pods.mods.saved"))
+    if mods_changed:
+        saved = message if reapplied or changed or battle_changed else bunker_text.t("pods.mods.saved")
+        message = bunker_text.t("pods.mods.saved_battle_mods", saved=saved)
     return redirect(message=message)
 
 

@@ -5,8 +5,8 @@
 //
 // - The button is a copy of the fast-forward button (the HUD's
 //   BattleHighSpeedView, with its view component switched off so the game
-//   does not drive the copy), placed one button to the left of it each frame
-//   (the row's BattleLayoutGroup places only the game's own), labelled MODS.
+//   does not drive the copy), placed to the left of the game's controls
+//   each frame (the row's BattleLayoutGroup places only the game's own).
 //   Its label takes the view's on look while any mod is on, and keeps its own
 //   otherwise (the view's off look is made for the fast-forward icon). It
 //   shows and locks with fast-forward. Its frame is drawn in the view's off
@@ -68,7 +68,9 @@ static Method *m_instantiate, *m_component_go, *m_component_tr, *m_go_tr, *m_set
     *m_components, *m_parent, *m_set_parent, *m_sibling_get, *m_sibling_set, *m_set_name, *m_set_enabled,
     *m_set_text, *m_register_tap, *m_is_enable, *m_set_is_enable, *m_anchored, *m_size, *m_show_dialog,
     *m_set_title, *m_find_object, *m_any_void, *m_dialogs, *m_anchored_get, *m_anchor_min, *m_anchor_max, *m_pivot, *m_set_size, *m_wrap, *m_alignment, *m_play, *m_material, *m_color;
-static size_t f_on_material, f_auto_view, f_high_speed, f_speed_button, f_frame, f_view, f_ok_text, f_ok_button,
+static Method *m_font_size, *m_font_min, *m_font_max, *m_auto_size;
+static size_t f_orbit_view, f_orbit_text, f_layout, f_spacing;
+static size_t f_on_material, f_high_speed, f_speed_button, f_frame, f_view, f_ok_text, f_ok_button,
     f_cancel_button, f_content, f_message, f_is_close, f_game, f_paused, f_method_ptr, f_target, f_method;
 
 static void say(const char *message) { if (report) report(message); }
@@ -347,9 +349,24 @@ static void watch_popup(void) {
 
 // --- The button ------------------------------------------------------------------
 
-static uint32_t hud;     // GC handle on the presenter the button was made for
+static uint32_t hud;     // GC handle on the current presenter
 static int frames_since_added;  // since the copy was made (settle_look)
-static void *button_animator, *on_material, *button_object, *button, *button_text, *auto_object, *speed_object, *speed_button;
+static void *button_animator, *on_material, *button_object, *button, *button_text, *orbit_object, *speed_object, *speed_button;
+static float spacing;
+
+// Keep the localized Auto Round label and lap count on one line beside the icon.
+// TMP fits each new count within the original text box, up to its normal size.
+static void fit_round_text(void *label) {
+    if (!alive(label)) return;
+    void *boxed = call(m_font_size, label, NULL);
+    if (!boxed) return;
+    float max = FIELD(boxed, 16, float), min = max * 0.6f;
+    uint8_t yes = 1, no = 0;
+    call(m_wrap, label, (void *[]){&no});
+    call(m_font_min, label, (void *[]){&min});
+    call(m_font_max, label, (void *[]){&max});
+    call(m_auto_size, label, (void *[]){&yes});
+}
 
 static void add_button(void *presenter) {
     void *view = FIELD(presenter, f_high_speed, void *);
@@ -357,8 +374,8 @@ static void add_button(void *presenter) {
     if (!speed_button) return;
     void *original = call(m_component_go, view, NULL);
     speed_object = original;
-    void *auto_view = FIELD(presenter, f_auto_view, void *);
-    auto_object = auto_view ? call(m_component_go, auto_view, NULL) : NULL;
+    void *layout = FIELD(presenter, f_layout, void *);
+    spacing = layout ? FIELD(layout, f_spacing, float) : 0;
     on_material = FIELD(view, f_on_material, void *);
     void *original_tr = original ? call(m_go_tr, original, NULL) : NULL;
     void *row = original_tr ? call(m_parent, original_tr, NULL) : NULL;
@@ -386,25 +403,34 @@ static void add_button(void *presenter) {
     void *action = button ? action_for(open_popup, copy) : NULL;
     if (!action) return;
     call(m_register_tap, button, (void *[]){action});
-    hud = il2cpp.gchandle_new(presenter, 0);
     say("Battle mods: MODS button added");
 }
 
-static int position_of(void *gameobject, float out[2]) {
+static int position_of(void *gameobject, float out[2], float *width) {
     void *transform = alive(gameobject) ? call(m_go_tr, gameobject, NULL) : NULL;
     void *boxed = transform ? call(m_anchored_get, transform, NULL) : NULL;
     if (!boxed) return -1;
     memcpy(out, (uint8_t *)boxed + 16, sizeof(float) * 2);
+    if (width) {
+        void *size = call(m_size, transform, NULL);
+        if (!size) return -1;
+        *width = FIELD(size, 16, float);
+    }
     return 0;
 }
 
-/** One button to the left of fast-forward, as far as AUTO is to its right. */
+// Fast-forward, its copy and the optional Auto Round + Eco group share a
+// top-left anchor and a centered pivot. AUTO can be hidden during repeats.
 static void place(void) {
-    float speed[2], other[2], at[2];
-    if (position_of(speed_object, speed) || position_of(auto_object, other) || position_of(button_object, at)) return;
-    float step = other[0] - speed[0];
-    if (step == 0) step = 160;
-    float want[2] = {speed[0] - step, speed[1]};
+    float speed[2], width, at[2];
+    if (position_of(speed_object, speed, &width) || position_of(button_object, at, NULL)) return;
+    float left = speed[0] - width * 0.5f;
+    if (alive(orbit_object) && unboxed_bool(call(m_active_self, orbit_object, NULL))) {
+        float orbit[2], group_width;
+        if (!position_of(orbit_object, orbit, &group_width) && orbit[0] - group_width * 0.5f < left)
+            left = orbit[0] - group_width * 0.5f;
+    }
+    float want[2] = {left - spacing - width * 0.5f, speed[1]};
     if (want[0] != at[0] || want[1] != at[1]) call(m_anchored, call(m_go_tr, button_object, NULL), (void *[]){want});
 }
 
@@ -424,7 +450,7 @@ static void settle_look(void) {
 }
 
 static void follow(void) {
-    int shown = alive(speed_object) && unboxed_bool(call(m_active_self, speed_object, NULL));
+    int shown = battle_mods_available() && alive(speed_object) && unboxed_bool(call(m_active_self, speed_object, NULL));
     if (unboxed_bool(call(m_active_self, button_object, NULL)) != shown) {
         uint8_t v = (uint8_t)shown;
         call(m_set_active, button_object, (void *[]){&v});
@@ -442,9 +468,16 @@ static void hud_frame(void *presenter) {
     watch_popup();  // first, and even after a refusal: a paused battle is always let go of
     if (failed) return;
     void *made_for = hud ? il2cpp.gchandle_get_target(hud) : NULL;
-    if (made_for != presenter || !alive(button_object)) {
-        if (hud) { il2cpp.gchandle_free(hud); hud = 0; }
+    if (made_for != presenter) {
+        if (hud) il2cpp.gchandle_free(hud);
+        hud = il2cpp.gchandle_new(presenter, 0);
         button_object = NULL;
+        // Auto Round still needs to fit when the MODS button is turned off.
+        void *orbit = FIELD(presenter, f_orbit_view, void *);
+        orbit_object = alive(orbit) ? call(m_component_go, orbit, NULL) : NULL;
+        if (orbit_object) fit_round_text(FIELD(orbit, f_orbit_text, void *));
+    }
+    if (!alive(button_object)) {
         if (!battle_mods_available()) return;  // the battle's kind is not known yet: no button
         add_button(presenter);
         if (!button_object || failed) return;
@@ -477,8 +510,10 @@ static int look_up(void) {
     CLASS(view, "Dark.View.UserInterface.Dialog", "MessageDialogView") CLASS(frame, "Dark.View.UserInterface.Dialog", "DialogFrame")
     CLASS(k_context, "Adam.Framework.GameKit.TurnBattle", "BattleContext") CLASS(game, "Adam.Framework.GameKit.TurnBattle", "BattleGame")
     CLASS(k_action, "System", "Action") CLASS(delegate, "System", "Delegate")
-    void *menu;
+    void *menu, *orbit, *layout;
     CLASS(menu, "Dark.View.HeadUpDisplay", "BattleSystemMenuPresenter")
+    CLASS(orbit, "Dark.View.HeadUpDisplay", "BattleAutoOrbitView")
+    CLASS(layout, "Dark.View.HeadUpDisplay.Game.TurnBattle", "BattleLayoutGroup")
     METHOD(m_instantiate, object, "Instantiate", 1, "UnityEngine.Object")
     METHOD(m_set_name, object, "set_name", 1, NULL) METHOD(m_find_object, object, "FindObjectOfType", 1, "System.Type")
     METHOD(m_component_go, k_component, "get_gameObject", 0, NULL) METHOD(m_component_tr, k_component, "get_transform", 0, NULL)
@@ -491,6 +526,8 @@ static int look_up(void) {
     METHOD(m_set_enabled, behaviour, "set_enabled", 1, NULL)
     METHOD(m_set_text, k_text, "SetText", 1, "System.String")
     METHOD(m_wrap, tmp, "set_enableWordWrapping", 1, NULL) METHOD(m_alignment, tmp, "set_alignment", 1, NULL)
+    METHOD(m_font_size, tmp, "get_fontSize", 0, NULL) METHOD(m_auto_size, tmp, "set_enableAutoSizing", 1, NULL)
+    METHOD(m_font_min, tmp, "set_fontSizeMin", 1, NULL) METHOD(m_font_max, tmp, "set_fontSizeMax", 1, NULL)
     METHOD(m_register_tap, k_button, "RegisterTapEvent", 1, NULL)
     METHOD(m_is_enable, k_button, "get_IsEnable", 0, NULL) METHOD(m_set_is_enable, k_button, "set_IsEnable", 1, NULL)
     void *manager;
@@ -502,7 +539,9 @@ static int look_up(void) {
     METHOD(m_pivot, rect, "set_pivot", 1, NULL) METHOD(m_set_size, rect, "set_sizeDelta", 1, NULL)
     METHOD(m_set_title, frame, "SetTitle", 1, NULL)
     METHOD(m_any_void, menu, "Show", 0, NULL)
-    OFFSET(f_high_speed, menu, "_highSpeedView") OFFSET(f_auto_view, menu, "_autoView") OFFSET(f_speed_button, k_view, "_doubleSpeedButton")
+    OFFSET(f_high_speed, menu, "_highSpeedView") OFFSET(f_speed_button, k_view, "_doubleSpeedButton")
+    OFFSET(f_orbit_view, menu, "_autoOrbitView") OFFSET(f_orbit_text, orbit, "_autoOrbitText")
+    OFFSET(f_layout, menu, "_systemMenuLayouotGroup") OFFSET(f_spacing, layout, "_spacing")
     OFFSET(f_frame, dialog_presenter, "_frame") OFFSET(f_view, k_presenter, "_view")
     OFFSET(f_ok_button, frame, "_okButton") OFFSET(f_ok_text, frame, "_okButtonText") OFFSET(f_cancel_button, frame, "_cancelButton")
     OFFSET(f_content, view, "_dialogContent") OFFSET(f_message, view, "_message")
