@@ -367,14 +367,21 @@ class TestPage:
         main_default, costumes_default, others_default = self.MAIN, self.COSTUMES, self.OTHERS
 
         def render_page(
-            settings=None, paused=False, main=main_default, costumes=costumes_default, others=others_default, startup=(), **extra
+            settings=None,
+            paused=False,
+            main=main_default,
+            costumes=costumes_default,
+            others=others_default,
+            startup=(),
+            visual=False,
+            **extra,
         ):
             env = Environment(
                 loader=FileSystemLoader(str(Path(android_mods.__file__).parent / "lunar_base/web/templates")), autoescape=True
             )  # as the app
             bunker_text.install(env)
             settings = {**android_mods.OFF, **(settings or {})}
-            request = {"cookies": {}, "state": {}, "app": {"state": {"external_mods": False}}}
+            request = {"cookies": {}, "state": {"visual": True} if visual else {}, "app": {"state": {"external_mods": False}}}
             return env.get_template("mods.html").render(
                 request=request,
                 active="mods",
@@ -559,6 +566,30 @@ class TestPage:
         form.values = {"battleOriginal": "disabled,no_death,zero_cooldown", "battleMods": "on", "oneHit": "on"}
         asyncio.run(android_mods.save(request))
         assert android_mods.read_switches(path) == {"one_hit"}
+
+    @pytest.mark.parametrize("costume", [None, 24003])
+    def test_battle_settings_do_not_count_as_story_overrides(self, render, page_factory, costume):
+        # battleOriginal is a hidden form field too. Only actual cast choices open the roster.
+        settings = {"storyCharacters": {"10113": costume}} if costume else {}
+        html = render(settings, visual=True, real_time_controls=[], battle_mods={"disabled", "no_death"})
+        page = page_factory(viewport={"width": 1280, "height": 720})
+        static = ROOT / "overlays/python/web/static"
+
+        def answer(route):
+            path = urlparse(route.request.url).path
+            if path == "/mods":
+                route.fulfill(body=html, content_type="text/html")
+            elif path.startswith("/static/"):
+                route.fulfill(path=static / path.removeprefix("/static/"))
+            else:
+                route.fulfill(status=404)
+
+        page.route("**/*", answer)
+        page.goto("http://bunker.test/mods")
+        roster = page.locator(".md-story-open")
+        roster.wait_for(timeout=5000)
+        assert roster.get_attribute("aria-expanded") == ("true" if costume else "false")
+        assert roster.inner_text().strip() == ("Story overrides · 1" if costume else "Original")
 
     def test_battle_mods_save_merges_only_edits_since_the_page_opened(self, monkeypatch, tmp_path):
         monkeypatch.setattr(android_mods.config, "GAME_DB_PATH", tmp_path / "game.db")

@@ -319,7 +319,7 @@
       roleScope=V.optionList(w.role,roleTypes.filter(([key])=>!key||key==="changed"||roster.some(f=>f.dataset.kind===key)),showWorld);
       roles=box("md-cast",...roster.map(roleRow),note(w.noMatches));
       // One row stands for the whole cast; it opens the roster below it.
-      const storyInputs=settings.filter(n=>n.type==="hidden");
+      const storyInputs=storyFields.map(looks.input);
       storyOpen=storyInputs.some(n=>n.value);
       const open=button("p-outline md-story-open",w.original,()=>{
         storyOpen=!storyOpen;open.setAttribute("aria-expanded",String(storyOpen));sift();
