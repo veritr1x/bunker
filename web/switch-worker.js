@@ -49,7 +49,7 @@ async function loadRuntime(release, region, separateSite) {
   if (!release || release.region !== region || ![1, 2, 3].includes(release.format) ||
       !Number.isSafeInteger(release.size) || release.size < 4096 || release.size > (release.format === 1 ? 100 : 256) * 1024 * 1024 ||
       !/^[0-9a-f]{64}$/.test(release.sha256)) throw new Error("Missing Switch runtime for this region.");
-  const base = region === "jp" && separateSite ? "../reincomp/" : "./";
+  const base = separateSite ? "../reincomp/" : "./";
   const step = release.format === 2 ? 64 * 1024 * 1024 : release.size;
   const pieces = [];
   for (let at = 0; at < release.size; at += step) {
@@ -106,7 +106,7 @@ self.onmessage = async ({data}) => {
     log("Checking your game and master data…");
     const {region, label, kit} = await verifyDesktopInputs(data.game, data.master, data.separateSite);
     log("Loading the " + label + " Switch player…");
-    const runtime = await loadRuntime(data.switchRelease, region, data.separateSite);
+    const runtime = await loadRuntime(data.switchRelease, region, data.switchCompanion || data.separateSite);
     log("Preparing the game and applying Bunker’s master data patch…");
     const [apk, master] = await Promise.all([
       switchApk(data.game, region), prepareMaster(data.switchRelease, data.master, region, kit)

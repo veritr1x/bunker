@@ -210,7 +210,8 @@ $("build").addEventListener("click", () => {
   worker.onerror = (event) => endBuild("Build failed: " + event.message);
   worker.onmessage = handleMessage;
   worker.postMessage({ platform: platform(), game, master, portOffset, windowsRuntime, windowsFirstLaunch, linuxRelease, switchRelease: switchPlayer,
-    separateSite: selection.release?.separateSite === true, appId: identity.appId, appName: identity.appName });
+    separateSite: selection.release?.separateSite === true, switchCompanion: site?.switchCompanion === true,
+    appId: identity.appId, appName: identity.appName });
 });
 
 function endBuild(message) {

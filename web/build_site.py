@@ -266,6 +266,9 @@ def switch_release(out, source, region="global", *, emulator=False, pages=False,
                                 "sha256": hashlib.sha256(data).hexdigest()}, region)
     if notices:
         pin["noticePack"] = notices
+    if out is None and pages:
+        # The companion already hosts this verified template.
+        return pin
     folder = out / "switch"
     folder.mkdir(exist_ok=True, parents=True)
     if pages:
@@ -624,6 +627,7 @@ def main():
     p.add_argument("--windows-jp-first-launch", action="store_true", help="Explicitly build a Japanese site for compilation by the downloaded EXE")
     p.add_argument("--linux-jp-release", type=Path, help="Native Japanese Linux release pin")
     p.add_argument("--switch-runtime", type=Path, help="Global Switch NRO template without game data")
+    p.add_argument("--switch-companion", action="store_true", help="Use the Global template hosted beside the JP template")
     p.add_argument("--switch-jp-runtime", type=Path, help="Japanese Switch NRO template without game data")
     p.add_argument("--switch-only", action="store_true", help="Build a standalone Switch site with matching browser kits")
     p.add_argument("--pages", action="store_true", help="Build and check both regions for all five published platforms")
@@ -639,6 +643,8 @@ def main():
         args.windows_kit = local_kit
     if args.pages and (args.switch_only or not (args.jp_output or args.jp_companion)):
         p.error("--pages needs the full site and a separate Japanese project")
+    if args.switch_companion and not args.pages:
+        p.error("--switch-companion requires --pages")
     if args.switch_only:
         out = (args.output or ROOT / ".build/switch-site").resolve()
         inputs = {}
@@ -738,8 +744,13 @@ def main():
             metadata.update(desktop_release(out, version, args.windows_kit, args.windows_runtime, args.linux_release,
                                             first_launch=args.windows_first_launch, pages=args.pages))
             if args.switch_runtime:
+                destination = out
+                if args.switch_companion:
+                    # In a local rehearsal we build both sites. In CI the companion is already live.
+                    destination = jp_out if args.jp_output else None
+                    metadata["switchCompanion"] = True
                 metadata["switchRelease"] = switch_release(
-                    out, args.switch_runtime, pages=args.pages,
+                    destination, args.switch_runtime, pages=args.pages,
                     versions=(version, metadata["reincompVersion"]) if args.pages else None)
         if args.jp_companion:
             metadata["jp"] = published_jp(json.loads(args.jp_companion.read_bytes()), metadata)

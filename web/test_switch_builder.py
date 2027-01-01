@@ -249,7 +249,11 @@ def test_public_template_is_verified_before_and_after_compression(tmp_path, monk
     with pytest.raises(ValueError, match=r"Switch (web )?runtime without game data"):
         build_site.switch_release(site, web_template(tmp_path / "game.nro", filled=True), pages=True)
     assert not site.exists()
+    hosted = build_site.switch_release(None, template_file, pages=True, versions=versions)
+    with pytest.raises(ValueError, match="another"):
+        build_site.switch_release(None, template_file, pages=True, versions=("2.14.0", "1.1.0"))
     pin = build_site.switch_release(site, template_file, pages=True, versions=versions)
+    assert hosted == pin
     packed = site / "switch/global.nro.pack"
     raw = gzip.decompress(packed.read_bytes())
     assert raw == template_file.read_bytes()

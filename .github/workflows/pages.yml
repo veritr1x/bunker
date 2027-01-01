@@ -222,7 +222,12 @@ jobs:
               .name == $name and .state == "uploaded" and .size == $pin.size and
               .digest == ("sha256:" + $pin.sha256))' "$RUNNER_TEMP/reincomp-release.json" >/dev/null
             if [ "$region" = global ]; then
-              gh release download "$tag" -R veritr1x/reincomp --pattern "$template" --output bundles/switch-global.nro
+              if jq -e '.noticePack' <<< "$pin" >/dev/null; then
+                curl --fail --silent --show-error --retry 3 "https://veritr1x.github.io/reincomp/switch/global.nro.pack?$tag" -o bundles/global.nro.pack
+                gzip -dc bundles/global.nro.pack > bundles/switch-global.nro
+              else
+                gh release download "$tag" -R veritr1x/reincomp --pattern "$template" --output bundles/switch-global.nro
+              fi
               echo "$(jq -r .sha256 <<< "$pin")  bundles/switch-global.nro" | sha256sum --check
             fi
           done
@@ -291,7 +296,9 @@ jobs:
           curl --fail --silent --show-error --retry 3 "https://cdn.jsdelivr.net/pyodide/v0.28.3/full/$font" -o "$pyodide/$font"
           notices=()
           if [ -f notices.lock.json ]; then uv run --locked --project .ci python scripts/notices.py; notices=(--notices inputs/bunker-notices.zip); fi
-          uv run --locked --project .ci python web/build_site.py \
+          switch_host=()
+          if [ -f bundles/global.nro.pack ]; then switch_host=(--switch-companion); fi
+          uv run --locked --project .ci python web/build_site.py "${switch_host[@]}" \
             --pages --switch-source .switch-source --switch-runtime bundles/switch-global.nro \
             --jp-companion "$RUNNER_TEMP/desktop-jp.json" \
             --companion-apk bundles/android/app-debug.apk \
