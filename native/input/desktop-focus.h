@@ -16,11 +16,12 @@ enum Kind { Tap, Click, Slide, Gesture, Screen, Backdrop };
 struct Item { P object; Kind kind; float x, y; };  // x, y: Unity pixels from the bottom left
 static std::vector<Item> items;
 static Handle focus;
+static Kind focusKind;
 static float focusAt[2];
 static ULONGLONG scanAt, holdSince;
 static bool holding, longTapped;
 static int retryDirection;
-static int waitingDirection;  // a move made before the controls on screen were known
+static int waitingDirection;  // a move that waits: for A to be let go, or for the one before it
 static ULONGLONG retryAt;
 
 #ifndef PAD_FOCUS_LOG
@@ -111,7 +112,8 @@ static bool hiddenPrompt(P control){
 // spent, so looking takes at most a tenth of the time. A press uses what was found while nothing the
 // focus did (a tap, a scroll) has changed the screen since that look began and it is under five seconds
 // old, and the same objects are live (a screen opened by a mouse click or by the game is another set).
-// Otherwise a move waits for a quicker look (a frame's worth each frame), and A tests all at once.
+// Otherwise only what the press is about is looked at: the control that has the focus, and for a move the
+// controls that way, the nearest first (seek). A with nothing focused tests all at once.
 struct Candidate { P object; Kind kind; };
 static unsigned changes;  // taps and scrolls made by the focus: each makes what a look found stale
 static struct Scanning {
@@ -121,7 +123,8 @@ static struct Scanning {
     uint64_t objects=0;           // which objects this look gathered (gatherInto)
     uint64_t foundObjects=0;      // which objects the look that found items gathered
     bool done=false;              // items come from a finished look begun at startedAt, after changes
-    bool fresh(ULONGLONG now) const {return done && changes==desktop_focus::changes && now-startedAt<5000;}
+    // A look made since now was read has begun after it.
+    bool fresh(ULONGLONG now) const {return done && changes==desktop_focus::changes && (now<startedAt || now-startedAt<5000);}
     std::vector<Candidate> candidates;
     size_t next=0;
     std::vector<Item> found;
@@ -131,13 +134,13 @@ static struct Scanning {
 // The objects of each kind that may be controls, into list when given, and a print of which they are.
 // Only gathered here: which are live and the size of a control is asked as each is tested (testSome),
 // within its budget.
-static void gatherInto(std::vector<Candidate> *list,uint64_t &print){
+static void gatherInto(std::vector<Candidate> &list,uint64_t &print){
     print=0;
     auto add=[&](P array,Kind kind){
         for(int i=0,n=length(array);i<n;++i){
             P object=at(array,i);
             print=print*1099511628211ull+(reinterpret_cast<uintptr_t>(object)^kind);
-            if(list)list->push_back({object,kind});
+            list.push_back({object,kind});
         }
     };
     add(all("Dark.View.UserInterface.Parts","DarkButton"),Tap);
@@ -157,7 +160,7 @@ static void gather(){
     scanning.changes=changes;
     scanning.startedAt=GetTickCount64();
     findHiddenPrompts();
-    gatherInto(&list,scanning.objects);
+    gatherInto(list,scanning.objects);
 }
 // Whether a gathered object is a live control of its kind (a Selectable may turn out a Slider).
 static bool live(Candidate &candidate,int w,int h){
@@ -194,6 +197,18 @@ static bool live(Candidate &candidate,int w,int h){
     }
     }
 }
+// Whether a finger could press a candidate now, and where.
+static bool pressable(HitTest &test,Candidate &candidate,int w,int h,Item &out){
+    if(!live(candidate,w,h))return false;
+    if(candidate.kind==Screen){  // "Tap to start" stands low in the middle
+        out={candidate.object,Screen,w*.5f,h*.15f};
+        return true;
+    }
+    float position[2];
+    if(!test.hits(candidate.object,position,w,h) || hiddenPrompt(candidate.object) || fadedIcon(test.lastHit,candidate.object))return false;
+    out={candidate.object,candidate.kind,position[0],position[1]};
+    return true;
+}
 // Test candidates until budgetMs has passed (at least one). True once all are tested.
 static bool testSome(int w,int h,double budgetMs){
     HitTest test;
@@ -204,16 +219,11 @@ static bool testSome(int w,int h,double budgetMs){
     auto &found=scanning.found;
     while(scanning.next<scanning.candidates.size()){
         Candidate candidate=scanning.candidates[scanning.next++];
-        float position[2];
-        if(live(candidate,w,h)){
-            if(candidate.kind==Screen)  // "Tap to start" stands low in the middle
-                found.push_back({candidate.object,Screen,w*.5f,h*.15f});
-            else if(test.hits(candidate.object,position,w,h) && !hiddenPrompt(candidate.object) &&
-                    !fadedIcon(test.lastHit,candidate.object)){
-                bool twice=false;  // one control, two parts
-                for(auto &item:found)twice|=std::fabs(item.x-position[0])<4 && std::fabs(item.y-position[1])<4;
-                if(!twice)found.push_back({candidate.object,candidate.kind,position[0],position[1]});
-            }
+        Item item;
+        if(pressable(test,candidate,w,h,item)){
+            bool twice=false;  // one control, two parts
+            if(item.kind!=Screen)for(auto &other:found)twice|=std::fabs(other.x-item.x)<4 && std::fabs(other.y-item.y)<4;
+            if(!twice)found.push_back(item);
         }
         if(elapsedMs()>=budgetMs)break;
     }
@@ -221,12 +231,35 @@ static bool testSome(int w,int h,double budgetMs){
     scanning.spentMs+=elapsedMs();
     return scanning.next>=scanning.candidates.size();
 }
+static int indexOf(P object){
+    for(size_t i=0;i<items.size();++i)if(items[i].object==object)return int(i);
+    return -1;
+}
+// What was just seen of one control, kept among the items. Returns its index.
+static int keep(const Item &item){
+    int index=indexOf(item.object);
+    if(index<0){index=int(items.size());items.push_back(item);}
+    else items[size_t(index)]=item;
+    return index;
+}
+// The control that has the focus, looked at by itself: kept where it stands now, or the focus is gone.
+static bool lookAtFocus(int w,int h){
+    Candidate candidate{focus.target(),focusKind};
+    HitTest test;
+    Item item;
+    if(!candidate.object || candidate.kind==Backdrop || !test.init())return candidate.object!=nullptr;
+    if(!pressable(test,candidate,w,h,item))return false;
+    keep(item);
+    return true;
+}
 static void finish(int w,int h){
     scanning.active=false;
     scanning.done=true;
     scanning.foundObjects=scanning.objects;
     items=std::move(scanning.found);
     scanning.found.clear();
+    // A look spread over seconds may have tested the focused control before it was there, or before its list moved.
+    lookAtFocus(w,h);
     // No control on screen: a full-screen tap layer frontmost at the centre takes A, as a tap anywhere
     // would. Not the field's own drag area, which a tap would only turn into a step.
     bool controls=false;
@@ -276,32 +309,122 @@ static void dumpItems(){
     std::fprintf(f,"controls:%s\n",now.c_str());
     std::fflush(f);
 }
-static int indexOf(P object){
-    for(size_t i=0;i<items.size();++i)if(items[i].object==object)return int(i);
-    return -1;
+// How near a control is for a move: 1 up, 2 down, 3 left, 4 right, and 0 any way. Negative: not that way.
+static float reach(float dx,float dy,int direction){
+    if(!direction)return std::hypot(dx,dy);
+    const float along=direction==1?dy:direction==2?-dy:direction==3?-dx:dx;
+    const float across=std::fabs(direction<=2?dx:dy);
+    if(along<8)return -1;
+    // Nearest by distance, with the sideways part counted double. Controls within 45 degrees of the
+    // direction come first: otherwise a header button a little to the left but far above wins "left"
+    // over the next control on the same row. Outside that cone only when there is none in it (the
+    // battle menu's Quit, below and between its two upper buttons).
+    return along*along+4*across*across+(across>along?1e12f:0.f);
 }
-// 1 up, 2 down, 3 left, 4 right: the nearest control that way, favouring ones in line.
+// The nearest control that way, favouring ones in line.
 static int nearest(float x,float y,int direction){
     int best=-1;
     float bestScore=1e30f;
     for(size_t i=0;i<items.size();++i){
-        const float dx=items[i].x-x,dy=items[i].y-y;
-        const float along=direction==1?dy:direction==2?-dy:direction==3?-dx:dx;
-        const float across=std::fabs(direction<=2?dx:dy);
-        if(along<8 || items[i].kind==Backdrop)continue;
-        // Nearest by distance, with the sideways part counted double. Controls within 45 degrees of the
-        // direction come first: otherwise a header button a little to the left but far above wins "left"
-        // over the next control on the same row. Outside that cone only when there is none in it (the
-        // battle menu's Quit, below and between its two upper buttons).
-        const float score=along*along+4*across*across+(across>along?1e12f:0.f);
-        if(score<bestScore){bestScore=score;best=int(i);}
+        const float score=items[i].kind==Backdrop?-1:reach(items[i].x-x,items[i].y-y,direction);
+        if(score>=0 && score<bestScore){bestScore=score;best=int(i);}
     }
     return best;
 }
+// The control a whole look would give for a move, without one. First every candidate's place is asked, then they
+// are tested (a raycast each) from the nearest on, so the first a finger could press is the one. That is a handful
+// of raycasts in place of hundreds, a few milliseconds each frame (step) until it is answered.
+static struct Seek {
+    bool active=false;
+    int direction=0;
+    bool retried=false;       // the move after a scroll
+    bool answered=false, found=false;
+    Item item{};              // where the move goes, when found
+    struct Way { Candidate candidate; float x,y,reach; size_t order; };
+    std::vector<Candidate> list;
+    std::vector<Way> ways;
+    size_t placed=0, tested=0;
+    float x=0, y=0;
+    bool any=false;           // nothing has the focus: the control nearest the ring, any way
+    int casts=0, frames=0;
+    double spentMs=0;
+    void begin(int way,bool again,std::vector<Candidate> &&controls) {
+        *this={};
+        active=true;direction=way;retried=again;
+        list=std::move(controls);
+        findHiddenPrompts();
+    }
+    // from: the focused control, or the ring when nothing has the focus. Pixels.
+    void step(const Item *focused,float ringX,float ringY,int w,int h,double budgetMs) {
+        const auto begun=std::chrono::steady_clock::now();
+        const auto elapsedMs=[&]{return std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begun).count();};
+        HitTest test;
+        if(!frames++){any=!focused;x=focused?focused->x:ringX;y=focused?focused->y:ringY;}
+        if(test.init())while(!answered && elapsedMs()<budgetMs){
+            if(placed<list.size()){
+                Candidate &candidate=list[placed++];
+                float position[2]={w*.5f,h*.15f};
+                if(candidate.kind!=Screen && !HitTest::place(candidate.object,position,w,h))continue;
+                const float distance=reach(position[0]-x,position[1]-y,any?0:direction);
+                if(distance>=0)ways.push_back({candidate,position[0],position[1],distance,placed});
+                continue;
+            }
+            if(!tested)std::stable_sort(ways.begin(),ways.end(),[](const Way &a,const Way &b){return a.reach<b.reach;});
+            if(tested>=ways.size()){answered=true;break;}
+            Way &way=ways[tested++];
+            if(!pressable(test,way.candidate,w,h,item))continue;
+            // One control, two parts: the part a whole look meets first.
+            size_t order=way.order;
+            Item part;
+            for(auto &other:ways)
+                if(other.order<order && std::fabs(other.x-way.x)<4 && std::fabs(other.y-way.y)<4 && pressable(test,other.candidate,w,h,part)){
+                    item=part;
+                    order=other.order;
+                }
+            answered=found=true;
+        }
+        casts+=test.casts;
+        spentMs+=elapsedMs();
+        if(answered)if(auto f=trace()){
+            std::fprintf(f,"seek %d: %s, %zu of %zu that way, %d raycasts, %.0f ms in %d frames\n",direction,found?nameOf(item.object).c_str():"none",
+                         ways.size(),list.size(),casts,spentMs,frames);
+            std::fflush(f);
+        }
+    }
+} seek;
+// No control has the focus any more; why, for the log.
+static void dropFocus(const char *why){
+    if(auto f=focus.target()?trace():nullptr){std::fprintf(f,"no focus: %s%s\n",why,holding?", in the middle of a press":"");std::fflush(f);}
+    focus.set(nullptr,true);
+}
 static void setFocus(const Item &item){
     focus.set(item.object,true);
+    focusKind=item.kind;
     focusAt[0]=item.x;focusAt[1]=item.y;
     if(auto f=trace()){std::fprintf(f,"focus %s at %.0f,%.0f (%zu controls)\n",nameOf(item.object).c_str(),item.x,item.y,items.size());std::fflush(f);}
+}
+// A switch can be two controls in one place, ON and OFF (Bunker's battle mods): a press hides the one that has the
+// focus and shows the other under the same parent. The focus goes on to that one, or the next A would be the dialog's.
+static bool focusHidden(){return focus.target() && !flag(focus.target(),"get_isActiveAndEnabled");}
+static bool takesOver(P object,float x,float y){
+    if(object==focus.target() || std::fabs(x-focusAt[0])>=4 || std::fabs(y-focusAt[1])>=4)return false;
+    const auto parent=[](P control){P transform=get(control,"get_transform");return transform?get(transform,"get_parent"):nullptr;};
+    P shared=parent(focus.target());
+    return shared && parent(object)==shared;
+}
+static bool handOver(std::vector<Candidate> &controls,int w,int h){
+    HitTest test;
+    if(!focusHidden() || !test.init())return false;
+    for(auto &candidate:controls){
+        float position[2];
+        Item item;
+        if(candidate.kind==Screen || !HitTest::place(candidate.object,position,w,h) || !takesOver(candidate.object,position[0],position[1]) ||
+           !pressable(test,candidate,w,h,item))continue;
+        keep(item);
+        setFocus(item);
+        return true;
+    }
+    return false;
 }
 #if defined(__ANDROID__) && defined(REINCOMP_PAD_PROBE)
 #include <sys/system_properties.h>
@@ -391,12 +514,23 @@ static P scrollerOf(P control){
     }
     return nullptr;
 }
+// Whether a scroll view moves along an axis (0 across, 1 up and down) at all. The game's own takes a position
+// for an axis it does not move on and then drops it, so asking it to move does not tell.
+static bool scrollsAlong(P scroller,int axis){
+    static P dark=type("Dark.View.UserInterface.ScrollView","DarkScrollRect");
+    if(classOf(scroller)!=dark)return flag(scroller,axis?"get_vertical":"get_horizontal");
+    auto field=il2cpp_class_get_field_from_name(dark,axis?"_isVerticalScroll":"_isHorizontalScroll");
+    bool on=true;
+    if(field)invoke("il2cpp_field_get_value",scroller,field,&on);
+    return on;
+}
 // Scroll a scroll view by about four fifths of its view, natively (normalizedPosition: 0 left/bottom,
 // 1 right/top). False when it is already at that end or cannot scroll that way.
 static bool scrollBy(P scroller,int direction){
     float pos[2]{};
     if(!value(get(scroller,"get_normalizedPosition"),pos))return false;
     const int axis=direction<=2?1:0;
+    if(!scrollsAlong(scroller,axis))return false;
     float step=.25f;
     P content=get(scroller,"get_content");
     P view=get(scroller,"get_viewport");
@@ -521,42 +655,69 @@ static bool battlePaused(){
     cached=paused;
     return paused;
 }
-// confirm: 1 A held, 2 B pressed this frame. Returns 1 while a control has focus, 2 when A was used,
+// confirm: 1 A held, 2 B pressed this frame, 4 the ring or the mouse is used instead (the focus is let go). Returns 1 while a control has focus, 2 when A was used,
 // 4 when B was used (the page's back arrow), 8 while a move waits for a look (desktop-focus: scanning).
 // field: 1 the field screen, where focus waits for fieldPaused(); 2 a battle, where it waits for
 // battlePaused().
 PAD_EXPORT int DesktopPadFocus(int direction,int confirm,int field,const float *from,float *out){
     using namespace desktop_focus;
     const bool back=(confirm&2)!=0;  // B, on the frame it went down
+    if((confirm&4) || (field && !(field==2?battlePaused():fieldPaused()))){
+        dropFocus(confirm&4?"let go":"the game goes on");
+        holding=false;retryDirection=0;waitingDirection=0;seek.active=false;
+        return 0;
+    }
     confirm&=1;
-    if(field && !(field==2?battlePaused():fieldPaused())){focus.set(nullptr,true);holding=false;retryDirection=0;waitingDirection=0;return 0;}
     const auto now=GetTickCount64();
     int w=0,h=0;
     screenSize(w,h);
     if(!w || !h)return 0;
-    // A (only as it goes down: holding it is no new question) on a stale look looks at once. A move on a
-    // stale look waits for one, as does the move after a scroll once the list has moved.
     const auto rest=[]{return GetTickCount64()+std::max<ULONGLONG>(250,ULONGLONG(9*scanning.spentMs));};
+    // A move made while A is held comes once it is let go: a thumb that rolls from one to the other would
+    // otherwise lose it, and press the same control again. The move after a scroll comes once the list has moved.
+    bool retried=false;
+    if(direction){
+        if(holding || seek.active){waitingDirection=direction;direction=0;}
+    }else if(!holding && !seek.active){
+        if(waitingDirection){direction=waitingDirection;waitingDirection=0;}
+        else if(retryDirection && now>=retryAt){direction=retryDirection;retryDirection=0;retried=true;}
+    }
+    // A counts only as it goes down: holding it is no new question.
     const bool pressed=direction || (confirm && !holding);
     uint64_t objects=0;
-    if(pressed)gatherInto(nullptr,objects);
+    std::vector<Candidate> controls;
+    if(pressed)gatherInto(controls,objects);
     const bool current=pressed && scanning.fresh(now) && objects==scanning.foundObjects;
     if(pressed && !current){
         scanning.done=false;  // stale: no press uses it again
         if(scanning.active && scanning.objects!=objects)scanning.active=false;  // begun on what is gone
+        if(focus.target() && !lookAtFocus(w,h) && !handOver(controls,w,h))dropFocus("it cannot be pressed");
     }
-    if(confirm && !holding && !current){
+    const auto focusedItem=[]()->const Item *{
+        const int at=focus.target()?indexOf(focus.target()):-1;
+        return at<0?nullptr:&items[size_t(at)];
+    };
+    const auto sliding=[&]{const Item *at=focusedItem();return at && at->kind==Slide && direction>=3;};
+    // Listing the controls is enough for one frame: the search of them starts in the next one.
+    const bool listed=direction && !current && !sliding();
+    if(listed){seek.begin(direction,retried,std::move(controls));direction=0;}
+    Item way{};
+    bool sought=false,found=false;  // where the move goes was sought: to way, or nowhere
+    if(seek.active){
+        // A is for where the move before it goes, so that is settled first.
+        seek.step(focusedItem(),from[0]*w,from[1]*h,w,h,confirm?1e9:listed?0:12);
+        if(seek.answered){
+            direction=seek.direction;retried=seek.retried;
+            way=seek.item;sought=true;found=seek.found;
+            seek.active=false;
+        }
+    }else if(scanning.active || now>=scanAt){
+        if(scanSome(1.5))scanAt=rest();
+    }
+    if(confirm && !holding && !current && !found && !focus.target()){
         scan();
         scanAt=rest();
     }
-    if(direction && !current){waitingDirection=direction;direction=0;}
-    const bool waiting=waitingDirection || (retryDirection && now>=retryAt);
-    if(!scanning.fresh(now) || !waiting){
-        if(waiting && scanning.active && scanning.changes!=changes)scanning.active=false;  // begun before a scroll
-        if(waiting || scanning.active || now>=scanAt)
-            if(scanSome(waiting?12:1.5))scanAt=rest();
-    }
-    if(!direction && waitingDirection && scanning.fresh(now)){direction=waitingDirection;waitingDirection=0;}
     // B on a page: its header's back arrow, where a finger would go back. Some pages (the Menu screen)
     // ignore the Android back key that Bunker sends. Dialogs cover the arrow and keep Bunker's back.
     if(back)for(auto &item:items)
@@ -568,25 +729,28 @@ PAD_EXPORT int DesktopPadFocus(int direction,int confirm,int field,const float *
         }
     P focused=focus.target();
     int index=focused?indexOf(focused):-1;
-    if(index<0 && focused){focus.set(nullptr,true);holding=false;}
+    if(index<0 && focused && !holding && focusHidden())for(size_t i=0;i<items.size();++i)if(takesOver(items[i].object,items[i].x,items[i].y)){
+        setFocus(items[i]);
+        index=int(i);
+        break;
+    }
+    if(index<0 && focused){dropFocus("it is not among the controls");holding=false;}
     if(index>=0){focusAt[0]=items[size_t(index)].x;focusAt[1]=items[size_t(index)].y;}
-    // A move with no control beyond: scroll what is under the focus that way, then look again.
-    bool retried=false;
-    if(!direction && retryDirection && now>=retryAt && scanning.fresh(now)){direction=retryDirection;retryDirection=0;retried=true;}
     int used=0;
     if(direction && !holding){
         if(index>=0 && items[size_t(index)].kind==Slide && direction>=3){
             slide(items[size_t(index)].object,direction==3?-1:1);
         }else{
             const float x=index>=0?focusAt[0]:from[0]*w,y=index>=0?focusAt[1]:from[1]*h;
-            int next=index<0?-1:nearest(x,y,direction);
-            if(index<0){  // the first press picks the control nearest the ring
+            int next=sought?(found?keep(way):-1):index<0?-1:nearest(x,y,direction);
+            if(!sought && index<0){  // the first press picks the control nearest the ring
                 float best=1e30f;
                 for(size_t i=0;i<items.size();++i){
                     const float d=std::hypot(items[i].x-x,items[i].y-y);
                     if(d<best){best=d;next=int(i);}
                 }
             }
+            // A move with no control beyond scrolls what is under the focus that way, then looks again.
             // Inside a list, the next control outside it waits until the list has scrolled to its end.
             P list=index>=0 && next>=0?scrollerOf(items[size_t(index)].object):nullptr;
             if(list && scrollerOf(items[size_t(next)].object)!=list){
@@ -626,7 +790,7 @@ PAD_EXPORT int DesktopPadFocus(int direction,int confirm,int field,const float *
     }else if(holding && !confirm)holding=false;
     // 8: a move waits for the controls to be known; ask again (on menu screens the router asks only while
     // the answer is not 0).
-    const int busy=waitingDirection?8:0;
+    const int busy=waitingDirection || seek.active?8:0;
     if(index<0)return (used?2:0)|busy;
     out[0]=focusAt[0]/w;out[1]=focusAt[1]/h;
     return 1|used|busy;

@@ -51,13 +51,29 @@ int main(){
     answer=4;out=step(B);assert(calls.back().confirm==2 && (out.taken&B));
     answer=0;out=step(B);assert(out.taken&B);
     out=step(0);out=step(B);assert(!(out.taken&B));  // a new press the game side did not take
-    // The right stick or a pointer gives the focus up: the D-pad is not asked about again until pressed.
-    answer=1;step(Left);calls.clear();
-    in.aiming=true;out=step(A);assert(calls.empty() && !(out.taken&A));
-    in.aiming=false;in.pointer=true;step(0);in.pointer=false;
-    calls.clear();step(0);assert(calls.empty());
-    // Covered (the Bunker pane), flying, or no controller: nothing.
-    in.covered=true;calls.clear();step(Up,400);assert(calls.empty());in.covered=false;
+    // The right stick or a pointer gives the focus up: the game side forgets it, once, and A is the ring's again.
+    answer=1;step(0);step(Left);assert(r.focused());step(0);calls.clear();
+    in.aiming=true;out=step(0);assert(calls.size()==1 && calls[0].confirm==4 && !calls[0].direction && !out.park && !r.focused());
+    calls.clear();out=step(A);assert(calls.empty() && !(out.taken&A));
+    in.aiming=false;step(0);
+    answer=1;step(Left,400);step(0);assert(r.focused());
+    calls.clear();in.pointer=true;step(0);in.pointer=false;assert(calls.size()==1 && calls[0].confirm==4);
+    calls.clear();step(0);assert(calls.empty() && !r.focused());
+    // Not in the middle of a press: the control that took A down also takes it up.
+    step(Left,400);step(A);calls.clear();
+    in.aiming=true;out=step(A);assert(calls.size()==1 && calls[0].confirm==1 && (out.taken&A) && r.focused());
+    step(0);assert(calls.size()==2 && calls[1].confirm==0);
+    step(0);assert(calls.size()==3 && calls[2].confirm==4 && !r.focused());
+    // A press that began under the ring stays there when the stick comes to rest.
+    step(A);in.aiming=false;out=step(A);assert(calls.size()==3 && !(out.taken&A));step(0);assert(calls.size()==3);
+    // A still down from before this screen is not a press on it.
+    in.covered=true;step(A);in.covered=false;step(A);assert(calls.size()==3);step(0);
+    // A control keeps the focus, and A, however long nothing is pressed.
+    step(Left,400);for(int i=0;i<200;++i)step(0);
+    assert(r.focused());out=step(A);assert((out.taken&A) && calls.back().confirm==1);step(0);
+    // Covered (the Bunker pane), flying, or no controller: the focus is let go, then nothing.
+    in.covered=true;calls.clear();step(Up,400);assert(calls.size()==1 && calls[0].confirm==4);
+    calls.clear();step(0);step(Up,400);assert(calls.empty());in.covered=false;
     in.connected=false;step(Up,400);assert(calls.empty());in.connected=true;
 
     // The field: asked every frame (the game side answers only while the walk is paused).

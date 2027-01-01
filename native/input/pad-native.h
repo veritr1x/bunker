@@ -52,12 +52,16 @@ struct Output {
 };
 
 class Router {
-    bool focusMode=false, lastA=false, lastB=false, bTaken=false;
+    bool focusMode=false, onControl=false, lastA=false, lastB=false, bTaken=false;
+    bool asking=false;  // the A that is down began here, and ends here
     unsigned heldArrow=0;
     uint64_t repeatAt=0;
     int padFrames=0, fingerQuiet=0;
+    static int placeOf(const Input &in) { return in.screen==Battle || in.playing ? 2 : in.screen==Field ? 1 : 0; }
 public:
     void reset() { *this={}; }
+    // A control has the focus: A is that control's, whatever else A would do on this screen (a dialog's OK).
+    bool focused() const { return onControl; }
     Output frame(const Game &game,const Input &in) {
         Output out;
         unsigned buttons=in.buttons;
@@ -75,6 +79,14 @@ public:
         const bool menus=game.focus && in.connected && !in.covered && !in.flying &&
                          (in.screen==Menus || in.screen==Battle || (in.screen==Field && !in.playing));
         if (!menus || in.aiming || in.pointer) focusMode=false;
+        // Then A is for what is under the ring again, not for the control that had the focus: the game side
+        // forgets it (confirm 4), though not in the middle of a press.
+        if (onControl && !focusMode && !(buttons&A) && !lastA && game.focus) {
+            const float from[2]={in.ringX,in.ringY};
+            float at[2]{};
+            game.focus(0,4,placeOf(in),from,at);
+            onControl=false;
+        }
         int direction=0;
         unsigned arrow=0;
         if (menus) {
@@ -94,13 +106,14 @@ public:
         const bool aNow=(buttons&A)!=0, bNow=(buttons&B)!=0, bEdge=bNow && !lastB;
         lastB=bNow;
         if (!bNow) bTaken=false;
-        const bool askA=menus && !in.aiming && (aNow || lastA || bEdge);
+        if (aNow && !lastA) asking=menus && !in.aiming;
+        const bool askA=menus && ((asking && (aNow || lastA)) || (bEdge && !in.aiming));
         lastA=aNow;
         if (menus && (focusMode || askA)) {
             const float from[2]={in.ringX,in.ringY};
             float at[2]{};
-            const int result=game.focus(direction,(aNow?1:0)|(bEdge?2:0),
-                                        in.screen==Battle || in.playing?2:in.screen==Field?1:0,from,at);
+            const int result=game.focus(direction,(aNow?1:0)|(bEdge?2:0),placeOf(in),from,at);
+            onControl=(result&1)!=0;
             if (result&4) bTaken=true;
             if (result&1) { out.park=true; out.parkX=at[0]; out.parkY=at[1]; }
             if (result&3) buttons&=~A;

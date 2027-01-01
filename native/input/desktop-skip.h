@@ -79,8 +79,8 @@ struct HitTest {
         return pointer && results && call(pointerType,pointer,".ctor",{system}) &&
                call(classOf(results),results,".ctor",{});
     }
-    bool hits(P control,float (&position)[2],int width,int height){
-        lastHit=nullptr;
+    // Where a live control stands: its centre in Unity pixels from the bottom left. False when that is off the screen.
+    static bool place(P control,float (&position)[2],int width,int height){
         bool active=false;
         if(!value(get(control,"get_isActiveAndEnabled"),active) || !active)return false;
         P transform=get(control,"get_transform");
@@ -95,7 +95,11 @@ struct HitTest {
         P camera=get(caster,"get_eventCamera"),box=nullptr;
         static P utility=type("UnityEngine","RectTransformUtility");
         if(!call(utility,nullptr,"WorldToScreenPoint",{camera,world},&box) || !value(box,position))return false;
-        if(!(position[0]>=0 && position[0]<width && position[1]>=0 && position[1]<height))return false;
+        return position[0]>=0 && position[0]<width && position[1]>=0 && position[1]<height;
+    }
+    bool hits(P control,float (&position)[2],int width,int height){
+        lastHit=nullptr;
+        if(!place(control,position,width,height))return false;
 #if defined(_WIN32) && !defined(PAD_RESOLVER_BUILD)
         using bunker::windows::BunkerView;
         if(BunkerView::HasControllerArea()){
@@ -123,7 +127,7 @@ struct HitTest {
         }
         if(!hit)return false;
         lastHit=hit;
-        P hitTransform=get(hit,"get_transform");
+        P transform=get(control,"get_transform"),hitTransform=get(hit,"get_transform");
         bool descendant=false;
         return hitTransform && value(get(hitTransform,"IsChildOf",{transform}),descendant) && descendant;
     }

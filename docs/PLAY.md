@@ -373,7 +373,8 @@ dialog’s OK (or its Close when that is its only button), answers Yes where the
 field’s mark over something to examine, enter or talk to. Move the cursor and A taps again.
 
 On menu screens the D-pad moves a focus between the game’s own buttons, and the cursor ring jumps to
-the one in focus. A presses that button through the game itself, so nothing taps the screen, and B uses
+the one in focus. A presses that button through the game itself, so nothing taps the screen. On a checkbox
+it ticks the checkbox and not the dialog’s OK. Move the ring and A taps there again. B uses
 the page’s back arrow when one shows. On a screen with hundreds of buttons, such as a long list, the first
 press can take about a second while the focus finds them; the game keeps running meanwhile.
 **Native gamepad movement** (off by default) walks the field with the game’s own movement instead of a

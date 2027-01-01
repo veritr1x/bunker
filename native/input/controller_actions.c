@@ -1214,6 +1214,25 @@ static void page_presses(unsigned at, unsigned end, uint64_t time, int down) {
     }
     if (down) page->scroll((float)down / 1000);
 }
+// Unity's own event system also hears the controller and the keyboard: Submit (A, Enter, Space) presses whatever a
+// finger or the mouse last selected, and the stick and the arrow keys move that selection. Every press would then act
+// twice, here and there: a checkbox under the ring was ticked and unticked by one press of A. The controller and the
+// keys are Bunker's, so that is switched off. Text fields do not need it. system: the current EventSystem.
+static void own_navigation(void *system) {
+    static void *field;
+    uint8_t on = 0;
+    if (!field) field = api.class_get_field_from_name(api.object_get_class(system), "m_sendNavigationEvents");
+    if (!field) return;
+    api.field_get_value(system, field, &on);
+    if (on) { on = 0; get(system, "set_sendNavigationEvents", 1, (void *[]){&on}); }
+}
+static void *current_system(void) {
+    static void *systems;
+    void *system = NULL;
+    if (!systems) systems = klass("UnityEngine.EventSystems","EventSystem");
+    invoke(systems, NULL, "get_current", 0, NULL, &system);
+    return system;
+}
 static void frame(void *self, int covered) {
     if (each_frame) each_frame();
     if (page) page->frame();
@@ -1222,6 +1241,14 @@ static void frame(void *self, int covered) {
 #endif
     event_system = self;
     uint64_t time = milliseconds();
+    // A scene brings its own EventSystem. Where it has to be looked up, that is a few times a second.
+    static uint64_t navigation_at;
+    if (self || (navigation_at && time >= navigation_at)) {
+        void *system = self ? self : current_system();
+        if (system) own_navigation(system);
+        navigation_at = 0;
+    }
+    if (!navigation_at) navigation_at = time + 250;
     hide_sale_notifications(time);
     int direct = (atomic_load(&setting_bits) & 1) != 0, walk_on = (atomic_load(&setting_bits) & 2) != 0;
     PadSettings settings = {1, 1, direct, walk_on, 1, 1, 1};
@@ -1254,10 +1281,7 @@ static void frame(void *self, int covered) {
     if ((!watching || !due) && at == end && !scrolled && !lifting.waiting && !menu_wait.waiting) return;
     // A host that calls bunker_pad_frame may leave the EventSystem to be found here.
     if (!self) {
-        static void *systems;
-        if (!systems) systems = klass("UnityEngine.EventSystems","EventSystem");
-        invoke(systems, NULL, "get_current", 0, NULL, &self);
-        if (!(event_system = self)) {
+        if (!(event_system = self = current_system())) {
             atomic_store(&taken, end); return;
         }
     }

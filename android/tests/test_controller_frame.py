@@ -74,6 +74,9 @@ static void *news_rows[] = {&daily, &introduction}, *actions[] = {&action};
 static int announcements, introductions, counts, buttons, unexpected;
 static char context, mission_context;
 static int32_t *observer, sale_writes;
+// Unity's own controller and keyboard navigation (EventSystem), and how often it was switched off.
+static uint8_t navigation = 1;
+static int navigation_off;
 static uintptr_t length(void *a) {
     if (a == screen || a == actions) return 1;
     return a == rows || a == news_rows ? 2 : 0;
@@ -109,6 +112,7 @@ static void field_get_value(void *obj, void *f, void *out) {
     if (obj == &context && !strcmp(f, "<Mission>k__BackingField")) *(void **)out = &mission_context;
     if (obj == &mission_context && !strcmp(f, "<Observer>k__BackingField")) *(void **)out = observer;
     if (obj == observer && !strcmp(f, "_firstIgnoreLimitedOpenCount")) *(int32_t *)out = *observer;
+    if (!strcmp(f, "m_sendNavigationEvents")) *(uint8_t *)out = navigation;
     if (!strcmp((const char *)f, "m_RaycastResultCache")) { void *b = box; memcpy(out, &b, sizeof b); }
 }
 static void field_set_value(void *obj, void *f, void *value) {
@@ -130,6 +134,7 @@ static void *runtime_invoke(Method *m, void *obj, void **args, void **error) {
         if (!strcmp(kind, "RouletteRewardButtonAction")) return actions;
         return array;
     }
+    if (!strcmp(name, "set_sendNavigationEvents")) { navigation = *(uint8_t *)args[0]; navigation_off += !navigation; }
     if (obj == &splash && !strcmp(name, "get_isActiveAndEnabled")) return &yes;
     if (obj == &splash && !strcmp(name, "GetComponent")) return &canvas;
     if (obj == &canvas && !strcmp(name, "set_enabled") && !*(uint8_t *)args[0]) ++hidden;
@@ -220,6 +225,27 @@ class TestFrame:
             HARNESS.replace("int main(void)", "static int frames;\nstatic void count_frame(void) { ++frames; }\nint main(void)"),
         )
         assert out == ["3"]
+
+    def test_unitys_own_controller_and_key_navigation_is_off(self):
+        # It presses what was last selected with A, Enter and Space, next to what Bunker presses. Off before the
+        # first press, again for the next scene's event system, covered or not, and left alone while it is off.
+        out = run(
+            r"""
+            static char system;
+            bunker_pad_prepare(resolve);
+            bunker_pad_frame(&system, 0);
+            printf("%d%d ", navigation, navigation_off);
+            bunker_pad_frame(&system, 0); bunker_pad_frame(&system, 1);
+            printf("%d%d ", navigation, navigation_off);
+            navigation = 1; bunker_pad_frame(&system, 1);
+            printf("%d%d ", navigation, navigation_off);
+            navigation = 1; bunker_pad_frame(NULL, 0);
+            int at_once = navigation;
+            usleep(260000); bunker_pad_frame(NULL, 0);
+            printf("%d%d%d", at_once, navigation, navigation_off);""",
+            WORLD,
+        )
+        assert out == ["01", "01", "02", "103"]
 
     def test_open_page_of_bunkers_own_takes_back_and_scrolling(self):
         # The story's log: the host sees a menu whose Back is the page's, and nothing of it reaches the game.
