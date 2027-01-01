@@ -1,15 +1,21 @@
 """Pod Programs › Mission Editor (android_missions.py): the list read from the game data and the save, and what a change sends to the editing shim, with the shim and backups stubbed.
 
-Needs the uv environment.
+Needs the uv environment. The page's own tests need a browser; they skip without one.
 """
 
 import json
 import sqlite3
+from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import urlparse
 
 import android_missions as missions
+import bunker_text
 import pytest
+from jinja2 import Environment, FileSystemLoader
 from lunar_base.web import config
 
+WEB = Path(__file__).resolve().parents[2] / "overlays/python/web"
 NOW = 1_700_000_000_000
 TABLES = {
     "Mission": [  # out of order: the list follows the group's label order, then the mission's own
@@ -119,3 +125,175 @@ class TestMissionEditor:
         with pytest.raises(self.m.MissionError):
             self.m.set_missions(1, status, ids)
         assert (self.sent, self.backups) == ([], [])
+
+    def open_pass(self, points=None, missions=(), start=0):
+        """Add last month's pass (1) and the one open from start (2), whose missions are 31 and 32, and what the save has of them."""
+        tables = {name: [dict(row) for row in rows] for name, rows in TABLES.items()}
+        for mission, group in ((31, 3), (32, 3), (41, 4)):
+            tables["Mission"].append(
+                {
+                    "MissionId": mission,
+                    "MissionGroupId": group,
+                    "SortOrderInMissionGroup": mission,
+                    "ClearConditionValue": 3,
+                    "MissionTermId": 1,
+                }
+            )
+        tables["MissionGroup"] += [
+            {"MissionGroupId": 3, "MissionCategoryType": 10, "SortOrderInLabel": 1},
+            {"MissionGroupId": 4, "MissionCategoryType": 10, "SortOrderInLabel": 2},
+        ]
+        tables["MissionPass"] = [
+            {"MissionPassId": 1, "StartDatetime": 0, "EndDatetime": NOW},
+            {"MissionPassId": 2, "StartDatetime": start, "EndDatetime": NOW + 1},
+        ]
+        tables["MissionPassMissionGroup"] = [{"MissionPassId": 1, "MissionGroupId": 4}, {"MissionPassId": 2, "MissionGroupId": 3}]
+        for name, rows in tables.items():
+            (self.dir / "masterdata" / f"EntityM{name}Table.json").write_text(json.dumps(rows))
+        db = sqlite3.connect(self.dir / "game.db")
+        db.execute("create table user_bunker_ext (user_id integer primary key, data text)")
+        passes = {"1": {"missionPassId": 1, "point": 900}} | ({"2": {"missionPassId": 2, "point": points}} if points is not None else {})
+        db.execute("insert into user_bunker_ext values (1, ?)", (json.dumps({"missionPass": passes}),))
+        db.executemany("insert into user_missions values (1, ?, ?, ?)", missions)
+        db.commit()
+        db.close()
+
+    def test_reset_pass_takes_the_open_pass_and_its_missions(self):
+        self.open_pass(points=1500, missions=[(31, 3, 9), (32, 0, 1), (41, 3, 9)])
+        assert self.m.view(1)["pass"] == {"points": 1500, "missions": 1}
+        out = self.m.reset_pass(1)
+        assert self.sent[0]["action"] == "set_missions"
+        assert self.sent[0]["mission_edit"] == {"status": 1, "pass": 2, "missions": [{"id": 31, "target": 3}]}
+        assert (out["ok"], out["message"], len(self.backups)) == (True, "Mission pass reset. Backup: backup.db", 1)
+
+    def test_reset_pass_with_points_alone(self):
+        self.open_pass(points=100)
+        self.m.reset_pass(1)
+        assert self.sent[0]["mission_edit"] == {"status": 1, "pass": 2, "missions": []}
+
+    def test_reset_pass_with_nothing_done_writes_nothing(self):
+        self.open_pass()
+        assert self.m.view(1)["pass"] == {"points": 0, "missions": 0}
+        out = self.m.reset_pass(1)
+        assert (out["changed"], self.sent, self.backups) == (0, [], [])
+
+    def test_no_pass_open(self):
+        # The Original calendar's first months, and game data without the tables.
+        assert self.m.view(1)["pass"] is None
+        self.open_pass(points=1500, missions=[(31, 3, 9)], start=NOW + 1)
+        assert self.m.view(1)["pass"] is None
+        assert (self.m.reset_pass(1)["changed"], self.sent, self.backups) == (0, [], [])
+
+    def test_set_route_resets_the_pass(self):
+        self.open_pass(points=1500)
+        assert self.m.set_route(1, {"pass": True}).status_code == 200
+        assert self.sent[0]["mission_edit"]["pass"] == 2
+
+
+@pytest.fixture
+def mission_page(page_factory):
+    """Open the page with stand-in answers: a Normal tab and the pass's two, in the chosen design."""
+    env = Environment(loader=FileSystemLoader(str(WEB / "templates")), autoescape=True)
+    bunker_text.install(env)
+    state = SimpleNamespace(posts=[], errors=[], current={"points": 1500, "missions": 14})
+    tabs = [
+        {"id": c, "name": name, "total": 1, "done": 1, "open": 1, "open_done": 1}
+        for c, name in ((2, "Normal"), (9, "Daily"), (10, "Special"))
+    ]
+
+    def open_page(*, visual, width=1280, height=720):
+        request = SimpleNamespace(
+            app=SimpleNamespace(state=SimpleNamespace()), state=SimpleNamespace(visual=visual), cookies={"lunar_theme": "light"}
+        )
+        html = env.get_template("mission_editor.html").render(request=request, active="missions", user_id=1, tabs=tabs)
+        page = page_factory(viewport={"width": width, "height": height})
+        page.on("pageerror", lambda error: state.errors.append(str(error)))
+
+        def respond(route):
+            path = urlparse(route.request.url).path
+            if route.request.method == "POST":
+                state.posts.append((path, route.request.post_data_json))
+                state.current = {"points": 0, "missions": 0}
+                route.fulfill(json={"ok": True, "changed": 15, "message": "Mission pass reset."})
+            elif path == "/users/1/missions":
+                route.fulfill(body=html, content_type="text/html")
+            elif path == "/users/1/missions/list":
+                counts = {t["id"]: {k: t[k] for k in ("total", "done", "open", "open_done")} for t in tabs}
+                row = [2002401, "Log in on 3 different days", 3, True, 9, 3]
+                route.fulfill(json={"counts": counts, "rows": [row], "overview": {}, "pass": state.current})
+            elif path.startswith("/static/") and (WEB / path[1:]).is_file():
+                route.fulfill(path=str(WEB / path[1:]))
+            else:
+                route.fulfill(json={})
+
+        page.set_default_timeout(4000)
+        page.route("**/*", respond)
+        page.goto("http://bunker.test/users/1/missions")
+        page.locator("text=Log in on 3 different days").first.wait_for()
+        return page
+
+    state.open = open_page
+    yield state
+    assert not state.errors
+
+
+class TestResetPassButton:
+    def tab(self, page, category):
+        page.locator(f'button[data-category="{category}"]').click()
+
+    def test_shown_on_the_pass_tabs_only(self, mission_page):
+        for visual in (False, True):
+            page = mission_page.open(visual=visual)
+            button = page.locator("[data-pass]")
+            assert not button.is_visible()
+            for category in (9, 10):
+                self.tab(page, category)
+                assert button.is_visible()
+            self.tab(page, 2)
+            assert not button.is_visible()
+
+    def test_hidden_without_an_open_pass(self, mission_page):
+        mission_page.current = None
+        page = mission_page.open(visual=True)
+        self.tab(page, 9)
+        page.wait_for_load_state("networkidle")
+        assert not page.locator("[data-pass]").is_visible()
+
+    def test_classic_asks_first(self, mission_page):
+        page, asked = mission_page.open(visual=False), []
+        self.tab(page, 10)
+        page.once("dialog", lambda d: (asked.append(d.message), d.dismiss()))
+        page.locator("[data-pass]").click()
+        assert "unclaimed rewards are lost" in asked[0]
+        assert mission_page.posts == []
+        page.once("dialog", lambda d: d.accept())
+        page.locator("[data-pass]").click()
+        page.locator("text=Mission pass reset.").first.wait_for()
+        assert mission_page.posts == [("/users/1/missions/set", {"pass": True})]
+
+    def test_review_shows_what_goes(self, mission_page):
+        page = mission_page.open(visual=True)
+        self.tab(page, 9)
+        page.locator("[data-pass]").click()
+        dialog = page.locator("dialog[open]")
+        text = dialog.inner_text()
+        assert "1,500 → 0" in text
+        assert "unclaimed rewards are lost" in text
+        assert mission_page.posts == []
+        dialog.locator(".p-main").click()
+        page.locator("text=Mission pass reset.").first.wait_for()
+        assert mission_page.posts == [("/users/1/missions/set", {"pass": True})]
+        # Nothing is left to reset: the button says so and sends nothing.
+        page.locator("[data-pass]").click()
+        page.locator("text=Nothing to change.").first.wait_for()
+        assert len(mission_page.posts) == 1
+
+    @pytest.mark.parametrize(("width", "height"), [(1280, 720), (1024, 600), (844, 390), (390, 844)])
+    def test_the_bottom_row_fits(self, mission_page, width, height):
+        page = mission_page.open(visual=True, width=width, height=height)
+        self.tab(page, 9)
+        boxes = [b.bounding_box() for b in page.locator(".ms-footer .me-acts button").all()]
+        assert len(boxes) == 3
+        assert len({round(b["y"]) for b in boxes}) == 1, "the three buttons share a row"
+        assert all(b["x"] >= 0 and b["x"] + b["width"] <= width for b in boxes)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

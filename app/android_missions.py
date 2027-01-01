@@ -4,9 +4,10 @@ The page lists the game's missions by category (the game data's
 MissionCategoryType) with what the save has done of each, read from the save
 itself (read-only). A change is the editing shim's "set_missions"
 (bunker_missions.go): complete as ready to claim (the game then pays the reward
-when it is claimed), complete as claimed (nothing is paid), or reset. The save
-is backed up before each change; a change that would alter nothing makes no
-backup.
+when it is claimed), complete as claimed (nothing is paid), or reset. Reset pass
+starts the mission pass open now over: its points, the levels claimed and its
+missions, in one write. The save is backed up before each change; a change that
+would alter nothing makes no backup.
 
 The server's own tracking (internal/missions) carries on from what is set
 here. A mission it measures from the save (a level reached, deck power)
@@ -134,6 +135,7 @@ def _catalog(paths, versions):
         rows.append(
             {
                 "id": m["MissionId"],
+                "group": m["MissionGroupId"],
                 "category": g["MissionCategoryType"],
                 "target": max(1, int(m["ClearConditionValue"] or 0)),
                 "start": t.get("StartDatetime", 0),
@@ -147,6 +149,46 @@ def _catalog(paths, versions):
 
 def _open(mission, now):
     return mission["start"] <= now and (not mission["end"] or now < mission["end"])
+
+
+def _pass_now(now):
+    """The mission pass open now, {id, groups}: the newest, should several be. None without one (the Original calendar's first months)."""
+    paths = tuple(config.MASTERDATA_DIR / f"EntityM{name}Table.json" for name in ("MissionPass", "MissionPassMissionGroup"))
+    try:
+        passes = _passes(paths, tuple(_version(path) for path in paths))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return max((p for p in passes if _open(p, now)), key=lambda p: p["start"], default=None)
+
+
+@lru_cache(maxsize=1)
+def _passes(paths, versions):
+    passes, groups = (json.loads(path.read_bytes()) or [] for path in paths)
+    return tuple(
+        {
+            "id": p["MissionPassId"],
+            "start": p["StartDatetime"],
+            "end": p["EndDatetime"],
+            "groups": frozenset(g["MissionGroupId"] for g in groups if g["MissionPassId"] == p["MissionPassId"]),
+        }
+        for p in passes
+    )
+
+
+def _pass_points(user_id, pass_id):
+    """The points the save has on a mission pass; None when it was never started."""
+    try:
+        with contextlib.closing(sqlite3.connect(database_uri(config.GAME_DB_PATH, "mode=ro"), uri=True)) as db:
+            row = db.execute("select data from user_bunker_ext where user_id = ?", (user_id,)).fetchone()
+        return json.loads(row[0])["missionPass"][str(pass_id)]["point"] if row else None
+    except (sqlite3.Error, ValueError, KeyError, TypeError):
+        return None
+
+
+def _started(saved, mission):
+    """Whether the save has something of the mission for a reset to take."""
+    status, value = saved.get(mission["id"], (0, 0))
+    return status > IN_PROGRESS or value != 0
 
 
 def progress(user_id):
@@ -166,16 +208,19 @@ def progress(user_id):
 def view(user_id: int, category: int = 0) -> dict:
     """Each category's counts, and the missions of one category as rows.
 
-    Rows are [id, name, target, open now, status, progress].
+    Rows are [id, name, target, open now, status, progress]. "pass" is the mission pass open now, with the
+    points the save has on it and how many of its missions a reset changes, or None.
     """
     now, saved, names = _now(), progress(user_id), _names()
     counts = {c: {"total": 0, "done": 0, "open": 0, "open_done": 0} for c, _ in CATEGORIES}
     # Keep the original per-tab counts intact. Reset also affects incomplete
     # rows with progress, so the review needs more than the completion count.
     overview = {c: {"reset": 0, "open_reset": 0, "ready": 0, "claimed": 0, "examples": []} for c, _ in CATEGORIES}
-    rows = []
+    rows, current, current_started = [], _pass_now(now), 0
     for m in catalog():
         status, value = saved.get(m["id"], (0, 0))
+        if current and m["group"] in current["groups"]:
+            current_started += _started(saved, m)
         done, is_open = status >= CLEAR, _open(m, now)
         n = counts[m["category"]]
         n["total"] += 1
@@ -201,7 +246,8 @@ def view(user_id: int, category: int = 0) -> dict:
                     min(value, m["target"]),
                 ]
             )
-    return {"counts": counts, "rows": rows, "overview": overview}
+    open_pass = {"points": _pass_points(user_id, current["id"]) or 0, "missions": current_started} if current else None
+    return {"counts": counts, "rows": rows, "overview": overview, "pass": open_pass}
 
 
 # --- Changes ------------------------------------------------------------------------
@@ -226,34 +272,47 @@ def set_missions(user_id: int, status: str, ids=None, open_only: bool = False) -
                 continue
         elif m["id"] not in wanted:
             continue
-        current, value = saved.get(m["id"], (0, 0))
         if status == "reset":
-            if m["id"] not in saved or (current <= IN_PROGRESS and value == 0):
+            if not _started(saved, m):
                 continue
-        elif current >= CLEAR:
+        elif saved.get(m["id"], (0, 0))[0] >= CLEAR:
             continue
         chosen.append({"id": m["id"], "target": m["target"]})
     if not chosen:
-        return {"ok": True, "changed": 0, "message": bunker_text.t("pods.missions.nothing_to_change")}
-    backup = _backup()
-    result = (
-        _shim(
-            {
-                "action": "set_missions",
-                "db_path": str(config.GAME_DB_PATH),
-                "user_id": int(user_id),
-                "mission_edit": {"status": STATUSES[status], "missions": chosen},
-            }
-        )
-        or {}
-    )
-    changed = int(result.get("applied") or 0)
+        return _unchanged()
+    changed, backup = _write(user_id, {"status": STATUSES[status], "missions": chosen})
     message = (
         bunker_text.t_count("pods.missions.reset_done", changed, backup=backup)
         if status == "reset"
         else bunker_text.t_count("pods.missions.completed_done", changed, backup=backup)
     )
     return {"ok": True, "changed": changed, "backup": backup, "message": message}
+
+
+def reset_pass(user_id: int) -> dict:
+    """Start the mission pass open now over: its points, the levels claimed and its missions.
+
+    With no pass open, or nothing done on it, nothing is written.
+    """
+    current, saved = _pass_now(_now()), progress(user_id)
+    if not current:
+        return _unchanged()
+    chosen = [{"id": m["id"], "target": m["target"]} for m in catalog() if m["group"] in current["groups"] and _started(saved, m)]
+    if not chosen and _pass_points(user_id, current["id"]) is None:
+        return _unchanged()
+    changed, backup = _write(user_id, {"status": IN_PROGRESS, "missions": chosen, "pass": current["id"]})
+    return {"ok": True, "changed": changed, "backup": backup, "message": bunker_text.t("pods.missions.pass_reset_done", backup=backup)}
+
+
+def _unchanged():
+    return {"ok": True, "changed": 0, "message": bunker_text.t("pods.missions.nothing_to_change")}
+
+
+def _write(user_id, edit):
+    """Back the save up and send the edit to the shim; returns how much it changed and the backup's name."""
+    backup = _backup()
+    result = _shim({"action": "set_missions", "db_path": str(config.GAME_DB_PATH), "user_id": int(user_id), "mission_edit": edit}) or {}
+    return int(result.get("applied") or 0), backup
 
 
 # --- Routes -------------------------------------------------------------------------
@@ -283,8 +342,11 @@ def list_route(user_id: int, category: int = 0):
 def set_route(user_id: int, payload: dict = Body(...)):  # noqa: B008 - FastAPI body dependency marker
     """Apply mission changes from a JSON payload and report the result."""
     try:
-        ids = None if payload.get("all") is True else payload.get("ids", [])
-        out = set_missions(user_id, str(payload.get("status") or ""), ids, bool(payload.get("open_only")))
+        if payload.get("pass") is True:
+            out = reset_pass(user_id)
+        else:
+            ids = None if payload.get("all") is True else payload.get("ids", [])
+            out = set_missions(user_id, str(payload.get("status") or ""), ids, bool(payload.get("open_only")))
     except MissionError as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
     response = JSONResponse(out)

@@ -74,3 +74,57 @@ func TestSetMissions(t *testing.T) {
 		t.Fatal("a refused edit changed the save")
 	}
 }
+
+// Reset pass: a pass's points and claimed levels go with its missions; other
+// passes, and a premium pass bought, are kept.
+func TestResetMissionPass(t *testing.T) {
+	path := storySave(t)
+	db, st, err := openDB(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = st.UpdateUser(1, func(u *store.UserState) {
+		u.Ext.EnsureMaps()
+		for _, id := range []int32{10011, 10012} {
+			u.Ext.MissionPass[id] = store.MissionPassPointState{MissionPassId: id, Point: 1500, PremiumRewardReceivedLevel: 15, NoPremiumRewardReceivedLevel: 15, LatestVersion: 7}
+		}
+		u.PremiumItems[10012] = 5
+		u.Missions[2002401] = store.UserMissionState{MissionId: 2002401, ProgressValue: 3, MissionProgressStatusType: 9, ClearDatetime: 6, LatestVersion: 7}
+	})
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := fmt.Sprintf(`"db_path":%q,"user_id":1`, path)
+	reset := `{"action":"set_missions",` + base + `,"mission_edit":{"status":1,"pass":10012,"missions":[{"id":2002401}]}}`
+
+	if n, _ := storyRun(t, reset); n != 2 {
+		t.Fatalf("reset changed %d", n)
+	}
+	u := setItemsUser(t, path)
+	if p, ok := u.Ext.MissionPass[10012]; ok {
+		t.Fatalf("the pass kept %+v", p)
+	}
+	if rec := u.Missions[2002401]; rec.MissionProgressStatusType != 1 || rec.ProgressValue != 0 || rec.ClearDatetime != 0 {
+		t.Fatalf("its mission: %+v", rec)
+	}
+	if p := u.Ext.MissionPass[10011]; p.Point != 1500 || p.NoPremiumRewardReceivedLevel != 15 {
+		t.Fatalf("another pass changed: %+v", p)
+	}
+	if u.PremiumItems[10012] != 5 {
+		t.Fatal("the premium pass was taken")
+	}
+	if n, _ := storyRun(t, reset); n != 0 {
+		t.Fatalf("a second reset changed %d", n)
+	}
+	// A pass with points and no mission to reset.
+	if n, _ := storyRun(t, `{"action":"set_missions",`+base+`,"mission_edit":{"status":1,"pass":10011}}`); n != 1 {
+		t.Fatalf("points alone: changed %d", n)
+	}
+
+	for _, edit := range []string{`{"status":2,"pass":10012,"missions":[{"id":31,"target":1}]}`, `{"status":1,"pass":-1}`} {
+		if ok, msg := actionReply(t, `{"action":"set_missions",`+base+`,"mission_edit":`+edit+`}`); ok || !strings.Contains(msg, "can only be reset") {
+			t.Fatalf("%s: ok %v error %q", edit, ok, msg)
+		}
+	}
+}

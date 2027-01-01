@@ -14,6 +14,10 @@ import (
 //	status 9 (reward received): done, and nothing is paid
 //	status 1 (in progress): progress 0, as if never started
 //
+// A reset can name a mission pass too ("pass"): its points and the levels
+// claimed go with its missions, in the same write, so its rewards can be
+// earned again. A premium pass bought stays bought.
+//
 // The page reads each mission's target from the master data and sends it, so
 // this loads none. A mission already cleared is left as it is when completing
 // (a claimed reward is never made claimable again by a stale page), and a
@@ -36,17 +40,21 @@ type missionSpec struct {
 type missionsSpec struct {
 	Status   int32         `json:"status"`
 	Missions []missionSpec `json:"missions"`
+	Pass     int32         `json:"pass"`
 }
 
 func runSetMissions(req *request) (int, error) {
 	spec := req.MissionEdit
-	if spec == nil || len(spec.Missions) == 0 {
+	if spec == nil || (len(spec.Missions) == 0 && spec.Pass == 0) {
 		return 0, errors.New("missions list is empty")
 	}
 	switch spec.Status {
 	case missionInProgress, missionClear, missionRewardReceived:
 	default:
 		return 0, errors.New("unsupported mission status")
+	}
+	if spec.Pass < 0 || (spec.Pass != 0 && spec.Status != missionInProgress) {
+		return 0, errors.New("a mission pass can only be reset")
 	}
 	for _, m := range spec.Missions {
 		if m.ID <= 0 {
@@ -66,6 +74,10 @@ func runSetMissions(req *request) (int, error) {
 	if _, err := st.UpdateUser(req.UserID, func(u *store.UserState) {
 		if u.Missions == nil {
 			u.Missions = map[int32]store.UserMissionState{}
+		}
+		if _, ok := u.Ext.MissionPass[spec.Pass]; ok {
+			delete(u.Ext.MissionPass, spec.Pass)
+			applied++
 		}
 		for _, m := range spec.Missions {
 			rec, ok := u.Missions[m.ID]

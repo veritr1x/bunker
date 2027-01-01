@@ -98,7 +98,9 @@ Open **Pod Programs** from the launcher. Editors back up your save before making
 - **Mission Editor**: every mission by category, with the save's progress on each. Tick one
   to complete it, ready to claim in the game or as already claimed; untick it to reset it.
   Whole categories, or every mission, can be completed or reset at once. A snapshot is taken
-  first.
+  first. To earn a finished mission pass again, open **Pass · Daily** or **Pass · Special** and
+  choose **Reset pass**: the points, claimed levels and missions of the pass open now start
+  over. Claim anything waiting first.
 
 - **Start a new day** (Content): everything daily starts over at once.
 

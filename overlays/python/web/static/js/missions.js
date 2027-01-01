@@ -132,6 +132,13 @@
     for(const b of $$("[data-all],[data-bulk]",main)){
       review(b,()=>report((b.dataset.all||b.dataset.bulk)==="reset",!!b.dataset.all));
     }
+    const resetPass=$("[data-pass]",main);
+    review(resetPass,()=>{
+      const {points=0,missions=0}=state().pass||{};
+      if(!points&&!missions){notify(TXT.nothing);return false}
+      return {name:clean(resetPass),danger:true,body:box("ms-review",metric(w.points,count(points)+" → "+count(0)),
+        metric(w.mission,count(missions)),note(TXT.confirm_pass),note(w.backup))};
+    });
     api.switchTab=b=>{
       list.textContent= w.loading;list.scrollTop=0;
       buttons.forEach(o=>selected(o,o===b));
