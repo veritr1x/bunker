@@ -319,7 +319,7 @@ latest. Movie subtitles are not included.
 
 ### Translations
 
-The game and Bunker can be played in languages the game never had: its menus, items, missions and story, Mama's lines, and Bunker's own screens. Translations are plain text files in [`translations/`](../translations/), sent as pull requests and checked automatically. No coding needed: see [Contributing a translation](../CONTRIBUTING.md). Pod Programs › Language includes French, Italian (by TedMosly) and Simplified Chinese.
+The game and Bunker can be played in languages the game never had: its menus, items, missions and story, Mama's lines, and Bunker's own screens. Translations are plain text files in [`translations/`](../translations/), sent as pull requests and checked automatically. No coding needed: see [Contributing a translation](../CONTRIBUTING.md). Pod Programs › Language includes Brazilian Portuguese (by HunterBr2099), French, Italian (by TedMosly) and Simplified Chinese.
 
 The Archive applies your chosen pack to scene text, choices, previews and search results as you browse.
 Global uses English game bundles and JP uses Japanese bundles. Keep Global set to English. If the
