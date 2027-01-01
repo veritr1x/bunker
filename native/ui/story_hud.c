@@ -28,6 +28,11 @@
 //   read from the file each time it opens, as one text in the font of the
 //   game's own buttons, the newest line at the bottom. The story is paused
 //   meanwhile.
+// - A line that was spoken has a mark left of it. A tap on the line speaks it
+//   again (story_voice.c), and one more tap stops that. TextMeshPro breaks the
+//   lines, so once it has drawn them it is asked where each of these came to
+//   lie, by the <link>s around them. Where it cannot be, the lines are there
+//   without marks.
 // - It has no words but LOG, as the game's own buttons are in every language.
 // - LOG shows unless Pod Programs > Mods hides it, and the pause button only
 //   when Mods turns it on (android_mods.py). Its file is read again while the
@@ -38,6 +43,7 @@
 
 #include "story_log_format.h"
 #include "story_pause.h"
+#include "story_voice.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -74,7 +80,7 @@ static struct {
 #define FIELD(object, offset, type) (*(type *)((uint8_t *)(object) + (offset)))
 #define TAIL_BYTES (64 * 1024)  // of the file, read when the log opens
 #define TEXT_BYTES (24 * 1024)  // of text shown: TextMeshPro draws up to 16383 characters in one piece
-#define LINES 120
+#define LINES STORY_LOG_LINES
 #define LOOK_FRAMES 30          // between two looks for the scene's button: each one walks every object
 #define FADE .25f               // seconds in which the Cage's buttons go
 #define STAY 3.f                // and how long the buttons show after a tap while the story is paused: as long as the game shows SKIP
@@ -94,6 +100,8 @@ static Method *m_mode, *m_order, *m_color, *m_raycast, *m_set_texture, *m_alpha,
 static Method *m_get_font, *m_set_font, *m_font_size, *m_text_color, *m_wrap, *m_align, *m_set_text, *m_spacing, *m_preferred;
 static Method *m_register_tap, *m_register_flag, *m_unregister_flag, *m_set_is_enable, *m_play, *m_state, *m_time, *m_get_index, *m_set_index,
     *m_show_skip, *m_hidden_skip, *m_show_auto;
+static Method *m_element;  // for the lines with a voice: these may be missing
+static size_t f_laid_out, f_links, f_link_count, f_letters, f_link_from, f_link_length, f_above, f_below;
 static size_t f_skip_button, f_skip_enabled, f_skip_master, f_auto_button, f_auto_animator, f_auto_shown, f_flag, f_other, f_method_ptr, f_target, f_method,
     f_box_text, f_playing, f_tap;
 static void *in_field;  // AUTO's animation while it shows
@@ -201,6 +209,13 @@ static int look_up(void) {
 #undef CLASS
 #undef METHOD
 #undef OFFSET
+    void *k_laid_out = find_class("TMPro", "TMP_TextInfo"), *k_link = find_class("TMPro", "TMP_LinkInfo"), *k_letter = find_class("TMPro", "TMP_CharacterInfo");
+    m_element = find_method(find_class("System", "Array"), "GetValue", 1, "System.Int32");
+    if (!offset(k_text, "m_textInfo", &f_laid_out) || !offset(k_laid_out, "linkInfo", &f_links) ||
+        !offset(k_laid_out, "linkCount", &f_link_count) || !offset(k_laid_out, "characterInfo", &f_letters) ||
+        !offset(k_link, "linkTextfirstCharacterIndex", &f_link_from) || !offset(k_link, "linkTextLength", &f_link_length) ||
+        !offset(k_letter, "ascender", &f_above) || !offset(k_letter, "descender", &f_below)) m_element = NULL;
+    if (!m_element) say("Story buttons: the log cannot tell where its lines are; they are not spoken again");
     if (!(in_field = il2cpp.class_get_field_from_name(k_auto, "kHashAnimationIn"))) return -1;
     say("Story buttons: ready");
     return 1;
@@ -219,7 +234,7 @@ static void destroy(Kept *kept) {
 }
 
 // ---- Small pictures, in white: the colour is the image's.
-enum { ICON_PAUSE, ICON_PLAY, ICON_CLOSE, ICONS };
+enum { ICON_PAUSE, ICON_PLAY, ICON_CLOSE, ICON_VOICE, ICON_STOP, ICONS };
 #define ICON_PIXELS 64
 static Kept icons[ICONS];
 
@@ -227,6 +242,12 @@ static int icon_has(int icon, float x, float y) {
     float across = fabsf(x), down = fabsf(y);
     if (icon == ICON_PAUSE) return across > .2f && across < .56f && down < .7f;
     if (icon == ICON_PLAY) return x > -.5f && down < .78f * (.76f - x) / 1.26f;
+    if (icon == ICON_STOP) return across < .56f && down < .56f;
+    if (icon == ICON_VOICE) {  // a loudspeaker, and two waves from it
+        float away = sqrtf((x + .2f) * (x + .2f) + y * y);
+        return (x > -.92f && x <= -.5f && down < .27f) || (x > -.5f && x < -.06f && down < .27f + (x + .5f) * .95f) ||
+               (x > .05f && down < x + .2f && ((away > .46f && away < .63f) || (away > .84f && away < 1.01f)));
+    }
     return across < .72f && down < .72f && (fabsf(x - y) < .17f || fabsf(x + y) < .17f);
 }
 
@@ -559,15 +580,25 @@ static void draw_icon(int held) {
 
 // ---- The log.
 static struct {
-    Kept root, text, bar;
+    Kept root, text, words, bar;        // the text's transform, and the text itself
     float unit, width, view, height;    // pixels: one unit, the column's width, the height of what shows and of the whole text
+    float left;                         // from the column's edge to the text
+    int drawn;                          // frames since it was made
     float at, to;                       // how far down it is, and is going
     int screen_width, screen_height;
 } page;
+static StoryVoices voices;  // of the lines that have one, from the top
+static struct Row {
+    float top, bottom, middle;  // of the line in the text, and of its first row; down from the text's top
+    Kept mark;                  // made when it comes into view
+    int shows, missing;         // its picture; the game does not have this voice
+} rows[LINES];
+static int marked;          // the rows are known
+static int speaking = -1;   // the one that is spoken, or about to be
 static int leaving;         // it was closed with a button or key that is still down
 static int paused_for_it;
 static float wheel, last_x, last_y, moved, speed;
-static int pointing, outside;
+static int pointing, outside, sliding;
 
 static float limit(void) { return page.height > page.view ? page.height - page.view : 0; }
 
@@ -627,16 +658,87 @@ static char *read_lines(void) {
         long size = ftell(file);
         if (size >= 0 && fseek(file, size > TAIL_BYTES ? size - TAIL_BYTES : 0, SEEK_SET) == 0) length = fread(tail, 1, TAIL_BYTES, file);
     }
-    if (text && length) story_log_rich(tail, length, LINES, text, TEXT_BYTES);
+    voices.count = 0;
+    if (text && length) story_log_rich(tail, length, LINES, text, TEXT_BYTES, m_element ? &voices : NULL);
     if (file) fclose(file);
     free(tail);
     return text;
 }
 
 static void clear_page(void) {
+    for (int i = 0; i < LINES; i++) keep(&rows[i].mark, NULL);
+    marked = 0;
+    page.drawn = 0;
     destroy(&page.root);
+    keep(&page.words, NULL);
     keep(&page.text, NULL);
     keep(&page.bar, NULL);
+}
+
+/** Calls the game for something the log can do without. */
+static void *ask(Method *method, void *object, void **args) {
+    void *exception = NULL, *result = failed ? NULL : il2cpp.runtime_invoke(method, object, args, &exception);
+    return exception ? NULL : result;
+}
+
+/** One of an array's structures, in an object of its own. */
+static void *element(void *array, int32_t i) { return array ? ask(m_element, array, (void *[]){&i}) : NULL; }
+
+/** Finds where the lines with a voice came to lie in the text. It is laid out when the frame that made it is drawn. */
+static void find_rows(void) {
+    if (marked || !voices.count || !alive(page.words.object) || !page.drawn || page.drawn > 30) return;
+    void *laid_out = FIELD(page.words.object, f_laid_out, void *), *links = laid_out ? FIELD(laid_out, f_links, void *) : NULL;
+    if (!links || FIELD(laid_out, f_link_count, int32_t) != voices.count) return;
+    for (int i = 0; i < voices.count; i++) {
+        void *link = element(links, i), *letters = FIELD(laid_out, f_letters, void *);
+        int from = link ? FIELD(link, f_link_from, int32_t) : 0, length = link ? FIELD(link, f_link_length, int32_t) : 0;
+        void *begin = length > 0 ? element(letters, from) : NULL, *end = begin ? element(letters, from + length - 1) : NULL;
+        if (!end) return;
+        rows[i] = (struct Row){.top = -FIELD(begin, f_above, float)};
+        rows[i].bottom = -FIELD(end, f_below, float);
+        rows[i].middle = (rows[i].top - FIELD(begin, f_below, float)) / 2;
+    }
+    marked = 1;
+}
+
+/** Marks the lines with a voice that are in view. */
+static void draw_marks(void) {
+    static const float kQuiet[4] = {.78f, .714f, .518f, .8f}, kLoud[4] = {1, .96f, .86f, 1};
+    float u = page.unit;
+    for (int i = 0; marked && i < voices.count && !failed; i++) {
+        struct Row *row = &rows[i];
+        if (row->missing || row->bottom < page.at || row->top > page.at + page.view) continue;
+        int want = i == speaking ? ICON_STOP : ICON_VOICE;
+        if (!alive(row->mark.object)) {
+            void *image = NULL, *transform = NULL;
+            if (!story_voice_has(voices.path[i])) row->missing = 1;
+            else if ((transform = part("voice", k_raw, page.text.object, &image))) {
+                put(transform, 0, 1, -31 * u, 11 * u - row->middle, 22 * u, 22 * u);
+                keep(&row->mark, image);
+                row->shows = -1;
+            }
+        }
+        if (!alive(row->mark.object) || row->shows == want) continue;
+        void *texture = icon_texture(want);
+        if (!texture) return;
+        call(m_set_texture, row->mark.object, (void *[]){texture});
+        call(m_color, row->mark.object, (void *[]){(void *)(want == ICON_STOP ? kLoud : kQuiet)});
+        row->shows = want;
+    }
+}
+
+/** A tap on the lines: speaks the one under it again, or stops it. */
+static void tap_line(void) {
+    float u = page.unit, top = (float)input.height - last_y - 78 * u, down = top + page.at;
+    for (int i = 0; marked && top >= 0 && top <= page.view && i < voices.count; i++) {
+        struct Row *row = &rows[i];
+        if (row->missing || down < row->top - 6 * u || down > row->bottom + 6 * u) continue;
+        int stops = i == speaking;
+        speaking = -1;
+        if (stops) story_voice_stop();
+        else if (story_voice_play(voices.path[i])) speaking = i;
+        return;
+    }
 }
 
 static void make_page(void) {
@@ -675,8 +777,10 @@ static void make_page(void) {
     void *text = view ? label("text", view, font, 23 * u, kInk, 257, 1, &body) : NULL;  // TopLeft
     if (text) {
         // The game's fonts are far apart line from line, each by its own measure: taken from two lines, and set to 1.42 of the size.
-        float size = 23 * u, width = page.width - 36 * u;
-        put(body, 0, 1, 8 * u, 0, width, page.view);
+        float size = 23 * u;
+        page.left = voices.count ? 42 * u : 8 * u;  // room for the marks
+        float width = page.width - 28 * u - page.left;
+        put(body, 0, 1, page.left, 0, width, page.view);
         set_text(text, "A");
         float one = height_of(text, width);
         set_text(text, "A\nA");
@@ -684,8 +788,9 @@ static void make_page(void) {
         call(m_spacing, text, (void *[]){&spacing});
         set_text(text, lines);
         page.height = *lines ? height_of(text, width) + 8 * u : 0;
-        put(body, 0, 1, 8 * u, 0, width, page.height);
+        put(body, 0, 1, page.left, 0, width, page.height);
         keep(&page.text, body);
+        keep(&page.words, text);
     }
     if (limit() > 0) {
         void *track = block(root, kTrack), *bar = track ? block(track, kGold) : NULL;
@@ -709,13 +814,15 @@ static void close_page(void) {
     open_page = 0;
     leaving = 1;
     paused_for_it = 0;
+    speaking = -1;
+    story_voice_stop();
     clear_page();
     story_pause_read(0);
 }
 
 static void slide(void) {
     if (!alive(page.text.object)) return;
-    float at[2] = {8 * page.unit, roundf(page.at)};
+    float at[2] = {page.left, roundf(page.at)};
     call(m_place, page.text.object, (void *[]){at});
     if (!alive(page.bar.object) || limit() <= 0) return;
     float length = page.view * page.view / page.height, least = 24 * page.unit;
@@ -730,6 +837,8 @@ static int point(void) {
         if (right < 76 * u + input.inset && top < 72 * u) return 1;
         pointing = 1;
         moved = speed = 0;
+        sliding = fabsf(page.to - page.at) > 12 * u;  // after a flick: this press only holds the lines still
+        if (sliding) page.to = page.at;
         last_x = input.x;
         last_y = input.y;
         outside = fabsf(input.x - (float)input.width / 2) > page.width / 2 + 24 * u;
@@ -746,6 +855,7 @@ static int point(void) {
     if (!pointing || input.held) return 0;
     pointing = 0;
     if (input.finger && moved > 8 * u) page.to += speed * .25f;
+    if (moved < 8 * u && !outside && !sliding) tap_line();
     return outside && moved < 8 * u;  // beside the lines
 }
 
@@ -771,6 +881,9 @@ static void draw_page(void) {
     if (page.at > limit()) page.at = limit();
     if (page.at < 0) page.at = 0;
     slide();
+    find_rows();
+    draw_marks();
+    page.drawn++;
     wheel = 0;
     input.press = input.back = 0;
 }
@@ -794,6 +907,7 @@ static void tapped(int i) {
     memset(&page, 0, sizeof page);
     open_page = 1;
     paused_for_it = pointing = 0;
+    speaking = -1;
     wheel = 0;
     input.press = input.back = 0;
     story_pause_read(1);
@@ -813,6 +927,7 @@ void story_hud_frame(int story) {
     int gone = place && (!alive(holder.object) || !alive(original.object));
     for (int i = 0; i < BUTTONS; i++) gone |= buttons[i].object.object && !alive(buttons[i].button.object);
     if (gone) forget_buttons();
+    if (story_voice_frame(now) == STORY_VOICE_SILENT) speaking = -1;  // also when the log is closed: for one that was on its way
     int held = story_pause_held(), kept = pause_shows(held);
     int was_up = up;
     up = place == SCENE && FIELD(holder.object, f_skip_enabled, uint8_t);
@@ -863,6 +978,7 @@ int story_hud_init(void *(*resolve)(const char *name), void (*log)(const char *m
     LOAD(field_static_get_value) LOAD(class_get_type) LOAD(type_get_object) LOAD(runtime_invoke) LOAD(object_new) LOAD(array_new) LOAD(string_new)
     LOAD(free) LOAD(gchandle_new) LOAD(gchandle_free)
 #undef LOAD
+    story_voice_init(resolve, log);
     snprintf(target, sizeof target, "%s", lines);
     snprintf(choices, sizeof choices, "%s", hidden);
     return 0;

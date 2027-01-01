@@ -241,7 +241,7 @@ def test_cut_out_moves_the_log_in(run, area, inset):
 def test_both_phones_build_and_start_it():
     for script in ("android/tools/build_native.sh", "ios/tools/build_framework.sh"):
         text = (ROOT / script).read_text(encoding="utf-8")
-        for name in ("story_touch", "story_hud", "story_log", "story_log_format", "story_pause"):
+        for name in ("story_touch", "story_hud", "story_log", "story_log_format", "story_pause", "story_voice"):
             assert f"native/ui/{name}.c" in text, (script, name)
     for source in ("native/display_patch.c", "ios/launcher/LunarDisplay.m"):
         text = (ROOT / source).read_text(encoding="utf-8")

@@ -1,6 +1,6 @@
-"""The pause and log buttons beside SKIP and AUTO, and the log they open (story_hud.c), against a stand-in for the game.
+"""The pause and log buttons beside SKIP and AUTO, the log they open (story_hud.c) and its voices (story_voice.c).
 
-Each letter of a run is one thing that happens: see STEPS. Needs a host C compiler (cc).
+They run against a stand-in for the game. Each letter of a run is one thing that happens: see STEPS. Needs a host C compiler (cc).
 """
 
 import json
@@ -23,7 +23,8 @@ GAME = r"""
 #include <math.h>
 
 // An object of the scene: a GameObject and its components are one. What the module reads by offset comes first.
-enum { ALIVE = 16, FLAG = 32, OTHER = 40, BUTTON = 48, MASTER = 56, ENABLED = 57, ANIMATOR = 64, SHOWN = 72, TEXT = 80, LINES = 88, TAP = 96, BOX = 104, SIZE = 1024 };
+enum { ALIVE = 16, FLAG = 32, OTHER = 40, BUTTON = 48, MASTER = 56, ENABLED = 57, ANIMATOR = 64, SHOWN = 72, TEXT = 80, LINES = 88, TAP = 96, BOX = 104, LAID_OUT = 112,
+    VOICE = 120, LINKS = 128, LINK_COUNT = 136, LETTERS = 144, SIZE = 1024 };
 typedef struct {
     uint8_t head[SIZE];
     void *parent, *action, *texture;
@@ -38,7 +39,11 @@ FakeField fields[] = {{"CalculatorPause", "_isPauseRequested", 0}, {"Object", "m
     {"AutoRunButtonAction", "_autoRunButton", BUTTON}, {"AutoRunButtonAction", "_animator", ANIMATOR}, {"AutoRunButtonAction", "_isVisible", SHOWN},
     {"AutoRunButtonAction", "kHashAnimationIn", 0}, {"DarkButton", "_onChangeEnable", FLAG}, {"DarkButton", "_isCheckOtherState", OTHER},
     {"Delegate", "method_ptr", 24}, {"Delegate", "m_target", 40}, {"Delegate", "method", 48}, {"TowerRadioMessageView", "_eventMessageTextPlayer", TEXT},
-    {"EventMessageTextPlayer", "_playingTextParameters", LINES}, {"EventMessageTextPlayer", "_messageTap", TAP}, {0}};
+    {"EventMessageTextPlayer", "_playingTextParameters", LINES}, {"EventMessageTextPlayer", "_messageTap", TAP},
+    {"TextMeshProUGUI", "m_textInfo", LAID_OUT}, {"TMP_TextInfo", "linkInfo", LINKS}, {"TMP_TextInfo", "linkCount", LINK_COUNT},
+    {"TMP_TextInfo", "characterInfo", LETTERS}, {"TMP_LinkInfo", "linkTextfirstCharacterIndex", 16}, {"TMP_LinkInfo", "linkTextLength", 20},
+    {"TMP_CharacterInfo", "ascender", 16}, {"TMP_CharacterInfo", "descender", 20}, {"AudioManager", "_audioSourceVoice", VOICE},
+    {"AudioManager", "VoiceVolume", 0}, {0}};
 
 // The methods the game has, with the overloads that must not be taken.
 FakeSignature signatures[] = {
@@ -55,12 +60,17 @@ FakeSignature signatures[] = {
     {"GetPreferredValues", 2, "System.String"}, {"GetPreferredValues", 2, "System.Single"}, {"RegisterTapEvent", 1, NULL}, {"RegisterOnChangeEnableEvent", 1, NULL},
     {"UnRegisterOnChangeEnableEvent", 0, NULL}, {"set_IsEnable", 1, NULL}, {"Play", 2, "System.Int32"},
     {"GetCurrentAnimatorStateInfo", 1, NULL}, {"get_unscaledTime", 0, NULL}, {"GetSiblingIndex", 0, NULL}, {"SetSiblingIndex", 1, NULL},
-    {"SetEnable", 1, NULL}, {"get_InvisibleSkipButton", 0, NULL}, {"SetButtonVisible", 1, NULL}, {0}};
+    {"SetEnable", 1, NULL}, {"get_InvisibleSkipButton", 0, NULL}, {"SetButtonVisible", 1, NULL},
+    {"GetValue", 1, "System.Int32[]"}, {"GetValue", 1, "System.Int32"}, {0}};
 
 static Thing *skip, *automatic, *original, *box, *events, *made[2], *things[16384];
 static int count, beneath, broken, hidden_skip, paused, layer = 5;
 static float now;
 static const char *shown_text;
+static Thing *sounds, *manager;     // what loads the game's voices, and what plays them
+static int arrived, plays, broken_voice;
+static char heard[1024];            // what became of the voices: see STEPS
+static void hear(char what, const char *path) { sprintf(heard + strlen(heard), " %c%s", what, path); }
 
 static Thing *thing(const char *name, void *parent) {
     Thing *t = calloc(1, sizeof *t);
@@ -77,6 +87,26 @@ static void *number(float value) { return boxed(&value, sizeof value); }
 static void *whole(int value) { return boxed(&value, sizeof value); }
 static void *pair(const float *value) { return boxed(value, 8); }
 static void *list(Thing *item) { uint8_t *o = calloc(1, 64); AT(o, 24, size_t) = item ? 1 : 0; AT(o, 32, void *) = item; return o; }
+// A text as it is drawn: every line of it is 40 high, and has one letter.
+static void lay_out(Thing *text) {
+    static uint8_t info[256], links[64], letters[64];
+    int count = 0;
+    for (const char *c = text->text; c && (c = strstr(c, "<link=")); c++) count++;
+    AT(info, LINKS, void *) = links;
+    AT(info, LINK_COUNT, int) = count;
+    AT(info, LETTERS, void *) = letters;
+    AT(links, 0, Thing *) = text;
+    AT(text, LAID_OUT, void *) = info;
+}
+static void *structure(void *array, int i) {
+    Thing *text = AT(array, 0, Thing *);
+    if (!text) return boxed((float[]){(float)-40 * i - 5, (float)-40 * i - 35}, 8);
+    int from = 0, length = 1;
+    const char *c = text->text;
+    for (; strncmp(c, "<link=", 6) || i--; c++) from += *c == '\n';
+    for (; strncmp(c, "</link>", 7); c++) length += *c == '\n';
+    return boxed((int[]){from, length}, 8);
+}
 static Thing *named(const char *name) {
     for (int i = count; i--;) if (!things[i]->gone && !strcmp(things[i]->name, name)) return things[i];
     return NULL;
@@ -84,12 +114,31 @@ static Thing *named(const char *name) {
 void static_value(const char *name, void *value) {
     if (!strcmp(name, "_isPauseRequested")) *(uint8_t *)value = (uint8_t)paused;
     else if (!strcmp(name, "kHashAnimationIn")) *(int *)value = 7;
+    else if (!strcmp(name, "VoiceVolume")) *(float *)value = .5f;
     else *(void **)value = NULL;
 }
 void *invoked(const char *klass, const char *name, void *object, void **args, void **exception) {
     Thing *t = object;
 #define IS(text) !strcmp(name, text)
     if (broken && IS("GetComponentsInternal")) { *exception = events; return NULL; }
+    if (broken_voice && (IS("CreateAssetWithPath") || IS("GetValue"))) { *exception = events; return NULL; }
+    if (!strcmp(klass, "AudioSource")) {
+        static Thing *clip;
+        if (IS("get_outputAudioMixerGroup")) return t == AT(manager, VOICE, Thing *) ? t->parent : NULL;
+        if (IS("set_outputAudioMixerGroup")) { if (args[0] != AT(manager, VOICE, Thing *)->parent) abort(); t->state = 1; }
+        else if (IS("set_volume")) t->alpha = *(float *)args[0];
+        else if (IS("set_clip")) clip = args[0];
+        else if (IS("Play")) { if (!t->state || t->alpha != .5f) abort(); plays = 1; hear('>', clip->name); }
+        else if (IS("Stop")) hear('.', clip->name);
+        else if (IS("get_isPlaying")) return whole(plays);
+        return NULL;
+    }
+    if (IS("get_Instance")) return sounds;
+    if (IS("IsAssetExists")) return whole(!strstr(args[0], "none"));
+    if (IS("CreateAssetWithPath")) { hear('+', args[0]); return whole(0); }
+    if (IS("GetVoiceClip")) return arrived ? thing(strdup(args[0]), sounds) : NULL;
+    if (IS("DisposeAssetWithKey")) { hear('-', args[0]); return NULL; }
+    if (IS("GetValue")) return structure(object, *(int *)args[0]);
     if (IS("Pause")) paused = 1;
     else if (IS("Resume")) paused = 0;
     else if (IS("get_StateEventMap")) return events;
@@ -101,7 +150,8 @@ void *invoked(const char *klass, const char *name, void *object, void **args, vo
     else if (IS("GetSiblingIndex")) return whole(t == original ? 7 : 9);
     else if (IS("SetSiblingIndex")) { if (*(int *)args[0] != 7) abort(); ++beneath; }
     else if (IS("FindObjectOfType")) {
-        Thing *found = !strcmp(args[0], "RecollectionMenuAction") ? skip : !strcmp(args[0], "AutoRunButtonAction") ? automatic : box;
+        Thing *found = !strcmp(args[0], "RecollectionMenuAction") ? skip : !strcmp(args[0], "AutoRunButtonAction") ? automatic :
+                       !strcmp(args[0], "AudioManager") ? manager : box;
         return found && !found->gone ? found : NULL;
     }
     else if (IS("Instantiate")) return thing("copy", NULL);
@@ -129,6 +179,7 @@ void *invoked(const char *klass, const char *name, void *object, void **args, vo
     else if (IS("set_sizeDelta")) memcpy(t->size, args[0], 8);
     else if (IS("get_rect")) return boxed((float[]){-667, -375, 1334, 750}, 16);
     else if (IS("TransformPoint") || IS("InverseTransformPoint")) return boxed((float[]){0, 100, 0}, 12);
+    else if (IS("SetPixels32")) AT(t, 1000, void *) = args[0];
     else if (IS("set_alpha")) t->alpha = *(float *)args[0];
     else if (IS("set_texture")) t->texture = args[0];
     else if (IS("set_text")) t->text = shown_text = strdup(args[0]);
@@ -152,9 +203,13 @@ static void choose(const char *path, const char *lines) { FILE *file = fopen(pat
 static int ready(Thing *button) { return button && !button->gone && button->active && button->alpha > 0 && AT(button, FLAG, void *) && !AT(button, OTHER, uint8_t); }
 static void tap(int i) { if (ready(made[i])) AT(made[i], FLAG, void *) = NULL; }
 
+static uint8_t pixel(void *texture, int x, int y) { return AT(AT(texture, 1000, void *), 32 + 4 * (64 * y + x) + 3, uint8_t); }
+
 int main(int argc, char **argv) {
-    (void)argc;
     events = thing("events", NULL);
+    sounds = thing("sounds", NULL);
+    manager = thing("manager", NULL);
+    AT(manager, VOICE, void *) = thing("voice", thing("mixer", NULL));
     AT(events, 24, void *) = events;
     Thing *all = thing("all", NULL);
     if (strchr(argv[2], '/')[1] == 's') {
@@ -211,6 +266,17 @@ int main(int argc, char **argv) {
         case '0': choose(argv[3], "show_pause=on\n"); frames = 40; break;
         case '5': frames = 300; break;
         case '7': frames = 30; break;
+        case 'v': case 'y': case 'z': case 'j': case 'r':
+            in.press = in.held = 1;
+            in.x = *step == 'r' ? 1086 : 640;
+            in.y = 720 - 78 - 20 - 40 * (*step == 'y' ? 3 : *step == 'z' ? 5 : *step == 'j' ? 8 : 0);
+            break;
+        case 'c': in.press = in.held = 1; in.x = 640; in.y = 200; break;
+        case 'D': arrived = 1; frames = 40; break;
+        case 'T': plays = 0; break;
+        case 'W': frames = 1500; break;
+        case 'F': broken_voice = 1; break;
+        case 'Q': sounds = NULL; break;
         }
         while (frames--) {
             now += 1 / 60.f;
@@ -218,6 +284,7 @@ int main(int argc, char **argv) {
             if (wheel && covered) story_hud_wheel(1);
             story_hud_frame(story);
             story_pause_frame(story);
+            for (int i = 0; i < count; i++) if (!things[i]->gone && !strcmp(things[i]->name, "text")) lay_out(things[i]);
         }
         Thing *log = named("story_log");
         printf("%c", log ? '#' : covered ? '+' : named("story_cover") ? '-' : paused ? '=' : ready(made[0]) && ready(made[1]) ? '|' : ready(made[0]) ? 'P' : ready(made[1]) ? 'L' : '.');
@@ -227,7 +294,17 @@ int main(int argc, char **argv) {
     printf(" buttons %d %s %d", ready(made[0]) && ready(made[1]), skip ? "skip" : "auto", skip ? AT(skip, ENABLED, uint8_t) : AT(automatic, SHOWN, uint8_t));
     for (int i = 0; i < 2; i++) if (placed(made[i])) printf("%s%.0f,%.0f", i && placed(made[0]) ? " " : " at ", made[i]->place[0], made[i]->place[1]);
     if (text) printf(" down %.0f", text->place[1]);
-    printf("\n%s", text ? text->text : "");
+    printf("\n");
+    if (argc > 4) {
+        // Each mark's place in the text and what it shows.
+        for (int i = 0; i < count; i++) {
+            Thing *mark = things[i];
+            if (mark->gone || strcmp(mark->name, "voice") || mark->parent != (void *)text) continue;
+            printf("%s:%.0f,%.0f ", pixel(mark->texture, 9, 32) ? "voice" : "stop", mark->place[0], mark->place[1]);
+        }
+        printf("|%s\n", heard);
+    }
+    printf("%s", text ? text->text : "");
     return 0;
 }
 """
@@ -239,7 +316,7 @@ def game(tmp_path_factory):
     main, exe = folder / "main.c", folder / "hud"
     main.write_text(GAME, encoding="utf-8")
     command = ["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I", CPP / "ui", "-I", Path(__file__).parent]
-    sources = [CPP / "ui" / f"{name}.c" for name in ("story_hud", "story_pause", "story_log_format")]
+    sources = [CPP / "ui" / f"{name}.c" for name in ("story_hud", "story_pause", "story_log_format", "story_voice")]
     subprocess.run([*map(str, command), "-o", str(exe), str(main), *map(str, sources), "-lm"], check=True)  # noqa: S603  # fixed test command
     return exe
 
@@ -356,3 +433,52 @@ def test_log_shows_the_lines_with_their_speakers(game, log):
 def test_log_without_lines_opens_and_closes(game, tmp_path):
     done = subprocess.run([str(game), str(tmp_path / "none"), "5Elxu/s", str(tmp_path / "none")], capture_output=True, check=True)  # noqa: S603  # fixed test command
     assert done.stdout.decode("utf-8").split()[0] == "LL#+L"
+
+
+# v: a press on the first line with a voice, j: on the last one, y: on one without, z: on one whose voice the game does not have, r: on the
+# edge of the first one's row, c: under them all. D: the voices the game was asked for have come. T: a voice is at its end. W: 25 seconds pass.
+# F: the game refuses to load one, and to tell where the lines are. Q: the game has nothing that loads voices.
+# The marks shown at the end with their places, then what became of the voices: + asked for, - given back, > played, . stopped.
+ONE, FOUR = "voice:-31,-9", "voice:-31,-329"
+VOICES = {
+    "lines with a voice have a mark": ("5El-", f"{ONE} {FOUR} |"),
+    "a tap plays the voice": ("5El-vuD", f"stop:-31,-9 {FOUR} | +v)1 >v)1"),
+    "on all of its row": ("5El-ruD", f"stop:-31,-9 {FOUR} | +v)1 >v)1"),
+    "it shows while it comes": ("5El-vu7", f"stop:-31,-9 {FOUR} | +v)1"),
+    "not before the finger is up": ("5El-v7", f"{ONE} {FOUR} |"),
+    "a drag plays nothing": ("5El-vdu7", f"{ONE} {FOUR} |"),
+    "a line without a voice does nothing": ("5El-yu7", f"{ONE} {FOUR} |"),
+    "nor one the game does not have": ("5El-zu7", f"{ONE} {FOUR} |"),
+    "nor a tap under the last one": ("5El-cu7", f"{ONE} {FOUR} |"),
+    "the mark is back at its end": ("5El-vuDT-", f"{ONE} {FOUR} | +v)1 >v)1 .v)1 -v)1"),
+    "one more tap stops it": ("5El-vuDvu7", f"{ONE} {FOUR} | +v)1 >v)1 .v)1 -v)1"),
+    "and the next plays it from the start": ("5El-vuDvuvu7", f"stop:-31,-9 {FOUR} | +v)1 >v)1 .v)1 -v)1 +v)1 >v)1"),
+    "another line takes over": ("5El-vuDju7", f"{ONE} stop:-31,-329 | +v)1 >v)1 .v)1 -v)1 +v)4 >v)4"),
+    "another line, before it came": ("5El-vu-ju-D", f"{ONE} stop:-31,-329 | +v)1 +v)4 >v)4 -v)1"),
+    "stopped before it came, it is given back": ("5El-vu-vu-D", f"{ONE} {FOUR} | +v)1 -v)1"),
+    "asked for again before it came": ("5El-vu-vu-vu-D", f"stop:-31,-9 {FOUR} | +v)1 >v)1"),
+    "closing the log stops it": ("5El-vuDB-u", "| +v)1 >v)1 .v)1 -v)1"),
+    "closed before it came": ("5El-vu-B-uD", "| +v)1 -v)1"),
+    "the story goes on by itself": ("5El-vuDg--", "| +v)1 >v)1 .v)1 -v)1"),
+    "one that does not come is given up": ("5El-vuW", f"{ONE} {FOUR} | +v)1"),
+    "a game that refuses it keeps its log": ("5El--Fvu7xu", "|"),
+    "a game that does not tell where the lines are": ("5EFl-vu7", "|"),
+    "a game without voices": ("5EQl-vu7", "|"),
+}
+
+
+@pytest.fixture
+def voiced_log(tmp_path):
+    path = tmp_path / "dialogue.log"
+    rows = [("Mama", "One.", "v)1"), ("", "Two.", ""), ("Mama", "Three.", "v)none"), ("", "Four.", "v)4")]
+    lines = [{"t": 1, "who": who, "text": text} | ({"voice": voice} if voice else {}) for who, text, voice in rows]
+    path.write_text("".join(json.dumps(line, separators=(",", ":")) + "\n" for line in lines), encoding="utf-8", newline="\n")
+    return path
+
+
+@pytest.mark.parametrize("name", VOICES)
+def test_log_speaks_its_lines_again(game, voiced_log, name):
+    steps, end = VOICES[name]
+    command = [str(game), str(voiced_log), steps + "/s", str(voiced_log.with_name("none")), "voices"]
+    done = subprocess.run(command, capture_output=True, check=False)  # noqa: S603  # fixed test command
+    assert (done.returncode, done.stdout.decode("utf-8").splitlines()[1]) == (0, end), done.stderr.decode("utf-8")

@@ -4,6 +4,12 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## Unreleased
+
+### Story controls
+
+- Hear a line again from the story's **LOG**. Lines with voice acting have a speaker beside them. Tap one to play its voice, and tap it again to stop. The story stays paused, and its own voice goes on from where it was when you close the log. Lines logged before this update have no speaker.
+
 ## 2.19.0 (2027-01-01)
 
 ### Brazilian Portuguese

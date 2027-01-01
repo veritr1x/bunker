@@ -31,6 +31,18 @@ int story_log_worth(const uint16_t *text, int length) {
     return 0;
 }
 
+static int in_path(unsigned c) { return c > ' ' && c < 0x7f && c != '"' && c != '\\' && c != '<' && c != '>'; }
+
+int story_log_take_voice(char *out, const uint16_t *path, int length) {
+    out[0] = 0;
+    if (length <= 0 || length >= STORY_LOG_VOICE) return 0;
+    for (int i = 0; i < length; i++)
+        if (!in_path(path[i])) return 0;
+    for (int i = 0; i < length; i++) out[i] = (char)path[i];
+    out[length] = 0;
+    return 1;
+}
+
 /** Writes the text as what stands between a JSON string's quotes, at out + at. The new end; past size when it does not fit. */
 static size_t escape(char *out, size_t size, size_t at, const uint16_t *text, int length) {
     for (int i = 0; i < length && at + 7 <= size; i++) {
@@ -71,7 +83,7 @@ int story_log_format(const StoryLine *line, char *out, size_t size) {
     if (middle < 0 || (size_t)middle >= size - at) return -1;
     at = escape(out, size, at + (size_t)middle, line->text, line->text_length);
     if (at >= size) return -1;
-    int end = snprintf(out + at, size - at, "\"}\n");
+    int end = snprintf(out + at, size - at, "%s%s\"}\n", line->voice[0] ? "\",\"voice\":\"" : "", line->voice);
     return end < 0 || (size_t)end >= size - at ? -1 : (int)at + end;
 }
 
@@ -156,8 +168,20 @@ static void put_text(Out *out, const char *text, size_t length) {
     }
 }
 
+/** The voice after the text of a line of the file, which ends at its closing quote. 0 when it has none. */
+static int voice_after(const char *at, const char *end, char *voice) {
+    static const char kVoice[] = "\",\"voice\":\"";
+    if ((size_t)(end - at) < sizeof kVoice || memcmp(at, kVoice, sizeof kVoice - 1)) return 0;
+    at += sizeof kVoice - 1;
+    int length = 0;
+    for (; at + length < end && in_path((unsigned char)at[length]) && length < STORY_LOG_VOICE - 1; length++) voice[length] = at[length];
+    voice[length] = 0;
+    return length && at + length < end && at[length] == '"';
+}
+
 /** Adds one line of the file; 0 when it is not one, or has nothing to read. */
-static int put_line(Out *out, const char *line, const char *end, char *work) {
+static int put_line(Out *out, const char *line, const char *end, char *work, StoryVoices *voices) {
+    static const char kLink[] = "<link=\"v\">", kLinked[] = "</link>";
     static const char kWho[] = "\",\"text\":\"", kName[] = "<size=78%><color=#C7B684>", kSaid[] = "</color></size>\n";
     // Between two lines there is a small empty one.
     static const char kGap[] = "\n<size=55%> </size>\n";
@@ -175,17 +199,24 @@ static int put_line(Out *out, const char *line, const char *end, char *work) {
     who = clean(work, who);
     text = clean(said, text);
     if (!text) return 0;
+    int voiced = voices && voices->count < STORY_LOG_LINES && voice_after(at, end, voices->path[voices->count]);
     if (out->length) put(out, kGap, sizeof kGap - 1);
+    if (voiced) put(out, kLink, sizeof kLink - 1);
     if (who) {
         put(out, kName, sizeof kName - 1);
         put_text(out, work, who);
         put(out, kSaid, sizeof kSaid - 1);
     }
     put_text(out, said, text);
+    if (voiced) {
+        put(out, kLinked, sizeof kLinked - 1);
+        voices->count++;
+    }
     return 1;
 }
 
-int story_log_rich(const char *file, size_t length, int most, char *out, size_t size) {
+int story_log_rich(const char *file, size_t length, int most, char *out, size_t size, StoryVoices *voices) {
+    if (voices) voices->count = 0;
     if (!size) return 0;
     out[0] = 0;
     const char *end = file + length;
@@ -198,15 +229,17 @@ int story_log_rich(const char *file, size_t length, int most, char *out, size_t 
         for (int found = 0; start > file; start--)
             if (start[-1] == '\n' && start != end && ++found == lines) break;
         Out built = {out, size, 0, 0};
+        if (voices) voices->count = 0;
         int wrote = 0;
         for (const char *line = start; line < end;) {
             const char *stop = memchr(line, '\n', (size_t)(end - line));
             if (!stop) break;  // still being written
-            wrote += put_line(&built, line, stop, work);
+            wrote += put_line(&built, line, stop, work, voices);
             line = stop + 1;
         }
         out[built.full ? 0 : built.length] = 0;
         count = built.full ? 0 : wrote;
+        if (built.full && voices) voices->count = 0;
         if (!built.full) break;
     }
     free(work);

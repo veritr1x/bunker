@@ -13,6 +13,11 @@
 //   (TowerRadioMessageView), which its text player does not know. Labels are
 //   filled in a moment after the text, so a line is written a few frames late.
 //   Narration has no name.
+// - A line that is spoken holds its AudioClip. The file keeps the path the game
+//   loaded that clip by, for the log to play it again (story_voice.c): the
+//   game's own table of loaded voices has it (FactoryAudioClip). The name in
+//   the script alone would not do: for the main story the game adds the season
+//   it is in at that moment.
 // - The file is one line of JSON for each line (story_log_format.c), added at
 //   the end, and cut to its newest part when the game starts.
 #include "story_log.h"
@@ -43,9 +48,16 @@ static struct {
     void *(*class_get_type)(void *klass);
     void *(*type_get_object)(void *type);
     void *(*runtime_invoke)(Method *method, void *object, void **args, void **exception);
+    void *(*object_get_class)(void *object);  // these three only for the voices
+    void (*field_static_get_value)(void *field, void *value);
+    void (*runtime_class_init)(void *klass);
 } il2cpp;
 
 static size_t f_list, f_next, f_speaker, f_parameter, f_actor, f_text, f_label, f_label_text, f_view_player, f_view_label, f_alive;
+static size_t f_clip, f_values, f_ids, f_map, f_entries, f_count;
+static void *f_factory;   // FactoryAudioClip._instance
+static void *factory;     // what it is, as of the last tick
+static int voices;        // where it keeps its voices: 0 not yet known, 1 found, -1 missing
 static void *k_radio;     // TowerRadioMessageView
 static Method *m_find;    // Object.FindObjectsOfType
 static void (*report)(const char *message);
@@ -110,8 +122,32 @@ static int look_up(void) {
     m_find = object ? il2cpp.class_get_method_from_name(object, "FindObjectsOfType", 1) : NULL;
     if (!m_find || !offset(k_radio, "_eventMessageTextPlayer", &f_view_player) || !offset(k_radio, "_speakerNameText", &f_view_label) ||
         !offset(object, "m_CachedPtr", &f_alive)) k_radio = NULL;
+    // So are the voices.
+    void *clips = find_class("Dark", "FactoryAudioClip");
+    f_factory = clips ? il2cpp.class_get_field_from_name(clips, "_instance") : NULL;
+    if (!f_factory || !il2cpp.object_get_class || !il2cpp.field_static_get_value || !il2cpp.runtime_class_init ||
+        !offset(text, "<VoiceClip>k__BackingField", &f_clip)) voices = -1;
+    else il2cpp.runtime_class_init(clips);  // it has no static fields before
     say(f_speaker && k_radio ? "Story log: ready" : "Story log: ready, without every speaker's name");
     return 1;
+}
+
+/** Keeps track of the game's table of loaded voices. What it is made of is a generic class, so the objects themselves tell
+    where their fields are. */
+static void look_up_voices(void) {
+    if (voices < 0) return;
+    il2cpp.field_static_get_value(f_factory, &factory);
+    if (voices || !factory) return;
+    void *klass = il2cpp.object_get_class(factory);
+    voices = -1;
+    if (offset(klass, "_values", &f_values) && offset(klass, "_ids", &f_ids)) {
+        void *table = FIELD(factory, f_values, void *), *map = NULL;
+        if (table && offset(il2cpp.object_get_class(table), "_map", &f_map)) map = FIELD(table, f_map, void *);
+        if (!table || (f_map && !map)) voices = 0;  // not made yet
+        else if (map && offset(il2cpp.object_get_class(map), "entries", &f_entries) && offset(il2cpp.object_get_class(map), "count", &f_count)) voices = 1;
+    }
+    if (!voices) return;
+    say(voices > 0 ? "Story log: lines keep their voices" : "Story log: the game's voices are not as expected; lines without them");
 }
 
 // A System.String: its length, then its UTF-16 text.
@@ -128,6 +164,33 @@ static uint32_t hash(const void *string) {
 static void name_from(void *label, StoryLine *line) {
     const void *name = label ? FIELD(label, f_label_text, void *) : NULL;
     if (length_of(name) > 0) line->who_length = story_log_take(line->who, STORY_LOG_NAME, text_of(name), length_of(name));
+}
+
+static int same(const void *a, const void *b) {
+    return a == b || (a && b && length_of(a) == length_of(b) && !memcmp(text_of(a), text_of(b), 2 * (size_t)length_of(a)));
+}
+
+/** Looks through one of the table's dictionaries: for a value, and gives its key, or for a key, and gives its value. */
+static const void *look_in(size_t dictionary, const void *value, const void *key) {
+    const void *table = FIELD(factory, dictionary, void *), *map = table ? FIELD(table, f_map, void *) : NULL;
+    const uint8_t *entries = map ? FIELD(map, f_entries, void *) : NULL;
+    size_t count = entries ? (size_t)FIELD(map, f_count, int32_t) : 0;
+    if (!count || count > FIELD(entries, 24, size_t)) return NULL;
+    // Dictionary<TKey, TValue>.Entry: the hash, below 0 in a free one, the next entry's index, the key and the value.
+    for (const uint8_t *entry = entries + 32; count--; entry += 24) {
+        if (FIELD(entry, 0, int32_t) < 0) continue;
+        const void *its_key = FIELD(entry, 8, void *), *its_value = FIELD(entry, 16, void *);
+        if (value ? its_value == value : same(its_key, key)) return value ? its_key : its_value;
+    }
+    return NULL;
+}
+
+/** Fills in the path of the voice that is spoken with a line. */
+static void voice_from(const void *clip, StoryLine *line) {
+    line->voice[0] = 0;
+    if (voices < 1 || !factory || !clip) return;
+    const void *key = look_in(f_values, clip, NULL), *path = key ? look_in(f_ids, NULL, key) : NULL;
+    if (path) story_log_take_voice(line->voice, text_of(path), length_of(path));
 }
 
 static struct Seen *seen_of(void *player) {
@@ -173,6 +236,7 @@ static void take(void *player, void *parameter) {
     w->line.t = unix_ms();
     w->line.who_length = 0;
     w->line.text_length = story_log_take(w->line.text, STORY_LOG_TEXT, text_of(text), length_of(text));
+    voice_from(voices > 0 ? FIELD(inner, f_clip, void *) : NULL, &w->line);
 }
 
 void story_log_text(void *player) {
@@ -222,6 +286,7 @@ static void name_from_radio(struct Waiting *w) {
 void story_log_tick(void) {
     if (!target[0] || looked_up < 0) return;
     if (!looked_up && (looked_up = look_up()) < 0) return;
+    look_up_voices();
     for (struct Waiting *w; (w = oldest(NAME_FRAMES));) {
         if (!w->line.who_length) name_from_radio(w);
         write_line(w);
@@ -255,6 +320,9 @@ int story_log_init(void *(*resolve)(const char *name), void (*log)(const char *m
     LOAD(domain_get) LOAD(domain_get_assemblies) LOAD(assembly_get_image) LOAD(class_from_name) LOAD(class_get_method_from_name)
     LOAD(class_get_field_from_name) LOAD(field_get_offset) LOAD(class_get_type) LOAD(type_get_object) LOAD(runtime_invoke)
 #undef LOAD
+    *(void **)&il2cpp.object_get_class = resolve("il2cpp_object_get_class");
+    *(void **)&il2cpp.field_static_get_value = resolve("il2cpp_field_static_get_value");
+    *(void **)&il2cpp.runtime_class_init = resolve("il2cpp_runtime_class_init");
     snprintf(target, sizeof target, "%s", path);
     trim();
     return 0;

@@ -1,6 +1,7 @@
 // A stand-in for the game's IL2CPP API, for host tests of the modules that find everything by name (story_log.c,
 // story_pause.c, story_hud.c). A test gives the field offsets in fields[] and answers calls in invoked(). One whose
 // module looks through a class's methods defines FAKE_METHODS and gives them in signatures[], the same for every class.
+// One whose module asks for an object's class defines FAKE_CLASS_OF and answers in class_of().
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -66,10 +67,13 @@ static uint32_t fake_count(FakeListed *method) { return (uint32_t)method->signat
 static void *fake_param(FakeListed *method, uint32_t index) { (void)index; return (void *)method->signature->first; }
 static void fake_release(void *memory) { (void)memory; }
 #endif
-static void *handles[64];
+#ifdef FAKE_CLASS_OF
+void *class_of(void *object);
+#endif
+static void *handles[256];
 static uint32_t fake_handle(void *object, int pinned) {
     (void)pinned;
-    for (uint32_t i = 1; i < 64; i++)
+    for (uint32_t i = 1; i < sizeof handles / sizeof *handles; i++)
         if (!handles[i]) { handles[i] = object; return i; }
     return 0;
 }
@@ -87,6 +91,9 @@ static void *resolve(const char *name) {
 #ifdef FAKE_METHODS
         {"class_get_methods", (void *)fake_methods}, {"method_get_name", (void *)fake_name}, {"method_get_param_count", (void *)fake_count},
         {"method_get_param", (void *)fake_param}, {"type_get_name", (void *)fake_same}, {"free", (void *)fake_release},
+#endif
+#ifdef FAKE_CLASS_OF
+        {"object_get_class", (void *)class_of},
 #endif
         {"array_new", (void *)fake_array}, {"gchandle_free", (void *)fake_free}};
     for (size_t i = 0; i < sizeof all / sizeof *all; i++)

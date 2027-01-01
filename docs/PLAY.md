@@ -177,6 +177,9 @@ Press **LOG** beside the game's SKIP or AUTO button to read the latest lines wit
 newest at the bottom. Swipe to scroll, or use the left stick or D-pad. The X, Back or B closes it. The story stays
 paused while it is open.
 
+Lines with voice acting have a speaker beside them. Tap a line to hear it again, and tap it once more to stop. Lines
+logged before this was added have no speaker.
+
 In a story scene, tap near the top right corner to see SKIP and LOG. In the Cage, LOG comes and goes with
 AUTO. Lines from a talk without AUTO are in the log afterwards.
 

@@ -46,7 +46,7 @@ def units(text):
     return "{" + ",".join(str(int.from_bytes(data[i : i + 2], "little")) for i in range(0, len(data), 2)) + "}"
 
 
-def formatted(tmp_path, text, who="", size="sizeof out"):
+def formatted(tmp_path, text, who="", size="sizeof out", voice=""):
     source = (
         '#include <stdio.h>\n#ifdef _WIN32\n#include <fcntl.h>\n#include <io.h>\n#endif\n#include "story_log_format.h"\n'
         "int main(void) {\n#ifdef _WIN32\n_setmode(1, _O_BINARY);\n#endif\n"
@@ -54,6 +54,8 @@ def formatted(tmp_path, text, who="", size="sizeof out"):
         "static StoryLine l; static char out[STORY_LOG_JSON]; l.t = 1796218061416LL;\n"
         "l.text_length = story_log_take(l.text, STORY_LOG_TEXT, text, sizeof text / 2);\n"
         f"l.who_length = {len(who)} ? story_log_take(l.who, STORY_LOG_NAME, who, sizeof who / 2) : 0;\n"
+        f"static const uint16_t voice[] = {units(voice or ' ')};\n"
+        f"if (story_log_take_voice(l.voice, voice, {len(voice)}) != !!l.voice[0]) return 1;\n"
         f"int n = story_log_format(&l, out, {size});\n"
         'printf("%d %d\\n", n, story_log_worth(l.text, l.text_length)); if (n > 0) fwrite(out, 1, n, stdout); return 0; }\n'
     )
@@ -93,24 +95,48 @@ def test_longest_line_fits_and_a_small_buffer_is_refused(tmp_path):
     assert formatted(tmp_path, "a line longer than the room there is", size="60")[0] == -1
 
 
+VOICE = "voice)en)main)season01)mid_a000_0040)mid_a000_0040_00100_01060_1"
+
+
+def test_line_has_the_path_of_its_voice(tmp_path):
+    length, _, line = formatted(tmp_path, "Hello.", "Mama", voice=VOICE)
+    assert length == len(line)
+    assert json.loads(line) == {"t": 1796218061416, "who": "Mama", "text": "Hello.", "voice": VOICE}
+    longest = formatted(tmp_path, "\x01" * 3000, "\x01" * 90, voice="v" * 127)[2]
+    assert json.loads(longest)["voice"] == "v" * 127
+
+
+@pytest.mark.parametrize("voice", ["v" * 128, 'voice)"', "voice\\n", "voice)<b>", "voix é", "a b", ""])
+def test_what_is_no_path_of_a_voice_is_left_out(tmp_path, voice):
+    assert json.loads(formatted(tmp_path, "Hello.", voice=voice)[2]) == {"t": 1796218061416, "who": "", "text": "Hello."}
+
+
 @pytest.mark.parametrize(("text", "worth"), [("<TAP>", 0), (" \n\u3000", 0), ("<PAGE> <i></i>", 0), ("<3", 1), ("a < b", 1), ("…", 1)])
 def test_only_markup_and_spaces_is_nothing_to_read(tmp_path, text, worth):
     assert formatted(tmp_path, text)[1] == worth
 
 
 GAME = r"""
+#define FAKE_CLASS_OF
 #include "fake_il2cpp.h"
 #include "story_log.h"
+enum { CLIP = 32, VALUES = 48, IDS = 56, MAP = 16, ENTRIES = 24, COUNT = 32 };
 enum { LIST = 88, NEXT = 100, SPEAKER = 40, INNER = 16, ACTOR = 32, TEXT = 16, LABEL = 24, M_TEXT = 48, VIEW_PLAYER = 32, VIEW_LABEL = 48 };
 FakeField fields[] = {
     {"EventMessageTextPlayer", "_playingTextParameters", LIST}, {"EventMessageTextPlayer", "_nextTextParameterIndex", NEXT},
     {"EventMessageTextPlayer", "_eventMessageSpeaker", SPEAKER}, {"EventMessageTextParameter", "TextParameter", INNER},
     {"EventMessageTextParameter", "SpeakerActorId", ACTOR}, {"TextParameter", "Text", TEXT}, {"EventMessageSpeaker", "_speakerNameText", LABEL},
     {"TMP_Text", "m_text", M_TEXT}, {"TowerRadioMessageView", "_eventMessageTextPlayer", VIEW_PLAYER},
-    {"TowerRadioMessageView", "_speakerNameText", VIEW_LABEL}, {"Object", "m_CachedPtr", 16}, {0}};
-static void *views;
+    {"TowerRadioMessageView", "_speakerNameText", VIEW_LABEL}, {"Object", "m_CachedPtr", 16},
+    {"TextParameter", "<VoiceClip>k__BackingField", CLIP}, {"FactoryAudioClip", "_instance", 0}, {"FactoryAudioClip", "_values", VALUES},
+    {"FactoryAudioClip", "_ids", IDS}, {"Container", "_map", MAP}, {"Dictionary", "entries", ENTRIES}, {"Dictionary", "count", COUNT}, {0}};
+static void *views, *sounds;  // FactoryAudioClip, once the game has made it
 static int searches;
-void static_value(const char *name, void *value) { (void)name; (void)value; }
+void static_value(const char *name, void *value) { if (strcmp(name, "_instance")) abort(); *(void **)value = sounds; }
+void *class_of(void *object) {
+    if (object == sounds) return (void *)"FactoryAudioClip";
+    return object == AT(sounds, VALUES, void *) || object == AT(sounds, IDS, void *) ? (void *)"Container" : (void *)"Dictionary";
+}
 void *invoked(const char *klass, const char *name, void *object, void **args, void **exception) {
     (void)klass; (void)object; (void)args; (void)exception;
     if (strcmp(name, "FindObjectsOfType")) abort();
@@ -138,6 +164,30 @@ static void *list(int count, void **lines) {
     AT(l, 24, int) = count;
     return l;
 }
+// The game's loaded sounds: a key for each clip, and for each key its path. The first entry of both is a free one.
+static void *container(void) {
+    void *c = make(), *map = make(), *entries = calloc(1, 32 + 24 * 8);
+    AT(c, MAP, void *) = map;
+    AT(map, ENTRIES, void *) = entries;
+    AT(entries, 24, size_t) = 8;
+    AT(entries, 32, int) = -1;
+    AT(map, COUNT, int) = 1;
+    return c;
+}
+static void add(void *container, const char *key, void *value) {
+    void *map = AT(container, MAP, void *);
+    uint8_t *entry = (uint8_t *)AT(map, ENTRIES, void *) + 32 + 24 * AT(map, COUNT, int)++;
+    AT(entry, 8, void *) = string(key);
+    AT(entry, 16, void *) = value;
+}
+static void load_sounds(void) { sounds = make(); AT(sounds, VALUES, void *) = container(); AT(sounds, IDS, void *) = container(); }
+static void *spoken(const char *text, const char *key, const char *path) {
+    void *l = line(text, 0), *clip = make();
+    AT(AT(l, INNER, void *), CLIP, void *) = clip;
+    if (key) add(AT(sounds, VALUES, void *), key, clip);
+    if (path) add(AT(sounds, IDS, void *), key, string(path));
+    return l;
+}
 static void show(void *player, void *list, int next) { AT(player, LIST, void *) = list; AT(player, NEXT, int) = next; }
 static void *label(const char *name) { void *l = make(); AT(l, M_TEXT, void *) = string(name); return l; }
 // Frames of the game: its text players update, then the desktop frame ticks.
@@ -153,11 +203,11 @@ int main(int argc, char **argv) {
 """
 
 
-def played(tmp_path, body, before=None):
+def played(tmp_path, body, before=None, game=GAME):
     log = tmp_path / "dialogue.log"
     if before is not None:
         log.write_bytes(before)
-    out = run(build(tmp_path, GAME + body + "\nreturn 0; }\n", "ui/story_log.c", "ui/story_log_format.c"), log)
+    out = run(build(tmp_path, game + body + "\nreturn 0; }\n", "ui/story_log.c", "ui/story_log_format.c"), log)
     lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
     return [(line["who"], line["text"]) for line in lines], out
 
@@ -243,6 +293,30 @@ def test_a_grown_file_keeps_its_newest_whole_lines(tmp_path):
     assert (tmp_path / "dialogue.log").read_bytes() == small
 
 
+SPOKEN = """
+    load_sounds(); story_log_tick();
+    void *many[] = {spoken("one", "mid_1", "voice)en)one"), line("two", 0), spoken("three", "mid_3", "voice)en)three"), spoken("four", NULL, NULL),
+        spoken("five", "mid_5", NULL)};
+    show(player, list(5, many), 5); frames(10, player, NULL);
+    fputs("done", stdout);"""
+
+
+def voices(tmp_path):
+    return [json.loads(line).get("voice") for line in (tmp_path / "dialogue.log").read_text(encoding="utf-8").splitlines()]
+
+
+def test_spoken_line_keeps_the_path_its_voice_was_loaded_by(tmp_path):
+    said, out = played(tmp_path, SPOKEN)
+    assert (out, [text for _, text in said]) == (b"done", ["one", "two", "three", "four", "five"])
+    assert voices(tmp_path) == ["voice)en)one", None, "voice)en)three", None, None]
+
+
+@pytest.mark.parametrize("field", ["<VoiceClip>k__BackingField", "_instance", "_ids", "_map", "entries"])
+def test_lines_come_without_voices_when_the_game_keeps_them_otherwise(tmp_path, field):
+    _, out = played(tmp_path, SPOKEN, game=GAME.replace(f'"{field}", ', '"renamed", '))
+    assert (out, voices(tmp_path)) == (b"done", [None] * 5)
+
+
 RICH = r"""
 #include <stdio.h>
 #include <stdlib.h>
@@ -252,7 +326,6 @@ RICH = r"""
 #endif
 #include "story_log_format.h"
 int main(int argc, char **argv) {
-    (void)argc;
 #ifdef _WIN32
     _setmode(1, _O_BINARY);
 #endif
@@ -262,7 +335,11 @@ int main(int argc, char **argv) {
     fclose(from);
     char *exact = malloc(length);  // a read past the end is one past the block's
     for (size_t i = 0; i < length; i++) exact[i] = file[i];
-    printf("%d\n", story_log_rich(exact, length, atoi(argv[2]), out, (size_t)atoi(argv[3])));
+    static StoryVoices voices = {.count = 9};
+    int marks = argc > 4;
+    printf("%d\n", story_log_rich(exact, length, atoi(argv[2]), out, (size_t)atoi(argv[3]), marks ? &voices : NULL));
+    for (int i = 0; marks && i < voices.count; i++) printf("%s\n", voices.path[i]);
+    if (marks) printf("-\n");
     fputs(out, stdout);
     free(exact);
     return 0;
@@ -280,9 +357,12 @@ def rich(tmp_path_factory):
     folder = tmp_path_factory.mktemp("rich")
     exe = build(folder, RICH, "ui/story_log_format.c")
 
-    def read(data, most=100, size=65536):
+    def read(data, most=100, size=65536, voices=False):
         (folder / "log").write_bytes(data)
-        count, _, text = run(exe, folder / "log", most, size).partition(b"\n")
+        count, _, text = run(exe, folder / "log", most, size, *(["voices"] if voices else [])).partition(b"\n")
+        if voices:
+            paths, _, text = text.partition(b"-\n")
+            return int(count), paths.decode().split(), text.decode("utf-8")
         return int(count), text.decode("utf-8")
 
     return read
@@ -336,3 +416,33 @@ def test_log_in_the_game_leaves_out_what_is_no_whole_line(rich):
 def test_log_in_the_game_reads_what_the_game_writes(rich, tmp_path):
     line = formatted(tmp_path, 'She said\n"no" \\ \x01and left\t—', "Mama")[2]
     assert rich(line) == (1, named("Mama", 'She said\n"no" \\ and left —'))
+
+
+def spoken(*lines):
+    rows = [{"t": 1, "who": who, "text": text} | ({"voice": voice} if voice else {}) for who, text, voice in lines]
+    return "".join(json.dumps(row, separators=(",", ":")) + "\n" for row in rows).encode("utf-8")
+
+
+def test_log_in_the_game_links_the_lines_with_a_voice(rich):
+    data = spoken(("Mama", "One.", "v)1"), ("", "Two.", ""), ("", "<TAP>", "v)x"), ("", "Three.", "v)3"))
+    linked = ['<link="v">' + named("Mama", "One.") + "</link>", "Two.", '<link="v">Three.</link>']
+    assert rich(data, voices=True) == (3, ["v)1", "v)3"], GAP.join(linked))
+    assert rich(data) == (3, GAP.join([named("Mama", "One."), "Two.", "Three."]))
+    # Fewer lines: only their voices.
+    assert rich(data, most=2, voices=True) == (1, ["v)3"], linked[2])
+    assert rich(data, size=60, voices=True) == (2, ["v)3"], GAP.join(linked[1:]))
+    assert rich(data, size=5, voices=True) == (0, [], "")
+
+
+@pytest.mark.parametrize(
+    "rest", ['","voice":""}', '","voice":"v)1}', '","voice":"v 1"}', '","voice":"' + "v" * 128 + '"}', '","voice":"v)1', '","other":1}']
+)
+def test_log_in_the_game_takes_no_broken_voice(rich, rest):
+    assert rich(b'{"t":1,"who":"","text":"One.' + rest.encode() + b"\n", voices=True) == (1, [], "One.")
+
+
+def test_log_in_the_game_has_room_for_a_voice_on_every_line(rich):
+    count, paths, _ = rich(spoken(*((("", f"{n}", f"v){n}")) for n in range(200))), most=120, voices=True)
+    assert (count, paths) == (120, [f"v){n}" for n in range(80, 200)])
+    count, paths, text = rich(spoken(*((("", f"{n}", f"v){n}")) for n in range(200))), most=150, voices=True)
+    assert (count, len(paths), text.count("<link"), paths[0]) == (150, 120, 120, "v)50")
