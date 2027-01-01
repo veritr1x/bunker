@@ -101,7 +101,7 @@ func TestRenameAssetBundle(t *testing.T) {
 func TestBuildMotionIsTheDonorsUnderTheFamilysName(t *testing.T) {
 	donor := controllerBundle(t, "ch020", "CAB-donor", "HINA")
 	own := controllerBundle(t, "ch001", "CAB-own", "EMPTY")
-	out, crc, err := buildMotion(donor, own, motionPath("ch020"), motionPath("ch001"), "ch020", "ch001", nil)
+	out, crc, err := buildMotion(donor, own, motionPath("ch020"), motionPath("ch001"), "ch020", "ch001", nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestBuildMotionIsTheDonorsUnderTheFamilysName(t *testing.T) {
 	if !bytes.Equal(body(objects[1]), want) || order != binary.LittleEndian {
 		t.Fatalf("bundle record %q", body(objects[1]))
 	}
-	if _, _, err := buildMotion(donor, own, motionPath("ch020"), motionPath("ch001"), "ch999", "ch001", nil); err == nil {
+	if _, _, err := buildMotion(donor, own, motionPath("ch020"), motionPath("ch001"), "ch999", "ch001", nil, nil, nil); err == nil {
 		t.Fatal("a donor not named in the bundle was accepted")
 	}
 }
@@ -396,7 +396,7 @@ func TestMotionsWithoutGameFiles(t *testing.T) {
 // With the game files (ARCHIVE_DUMP): 2B's controller from Hina's, as the game loaded it on 2026-12-01.
 func TestRealMotion(t *testing.T) {
 	donor, own := readDumpBundle(t, "3d/motion/ch020/tw01_ch020_ac/tw01_ch020_ac"), readDumpBundle(t, "3d/motion/ch001/tw01_ch001_ac/tw01_ch001_ac")
-	out, crc, err := buildMotion(donor, own, motionPath("ch020"), motionPath("ch001"), "ch020", "ch001", nil)
+	out, crc, err := buildMotion(donor, own, motionPath("ch020"), motionPath("ch001"), "ch020", "ch001", nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

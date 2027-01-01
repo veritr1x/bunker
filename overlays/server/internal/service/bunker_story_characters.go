@@ -75,13 +75,18 @@ func storyMotions(pairs [][2]int32, costumes []masterdata.EntityMCostume, actors
 		}
 		return model[id]
 	}
-	var controllers, scenes []translation.Motion
+	var controllers, scenes, bodies []translation.Motion
 	for _, p := range pairs {
 		donor, chosen := modelOf(p[0]), modelOf(p[1])
-		if donor == "" || chosen == "" || donor[:5] == chosen[:5] {
+		if donor == "" || chosen == "" {
 			continue
 		}
 		family := chosen[:5]
+		// Also in another costume of their own, which can be wider than the one the story shows.
+		bodies = append(bodies, translation.Motion{Family: family, Donor: donor[:5], Model: chosen, DonorModel: donor, NoController: true, NoScenes: true})
+		if donor[:5] == family {
+			continue
+		}
 		if strings.HasPrefix(family, plainFamilies) {
 			continue // moves its own way: nothing to build
 		}
@@ -104,7 +109,7 @@ func storyMotions(pairs [][2]int32, costumes []masterdata.EntityMCostume, actors
 		// The story's scenes play the protagonist's own clips: those, at the model's size.
 		scenes = append(scenes, translation.Motion{Family: family, Donor: donor[:5], Model: chosen, DonorModel: donor, NoController: true})
 	}
-	return append(controllers, scenes...)
+	return slices.Concat(controllers, scenes, bodies)
 }
 
 // A character the story never walks has no field motions (2B, 9S, A2 and the

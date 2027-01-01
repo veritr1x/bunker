@@ -22,13 +22,18 @@ func TestStoryMotions(t *testing.T) {
 	got := storyMotions([][2]int32{{10113, 24003}, {10114, 31000}, {10114, 5}, {77, 24003}, {10113, 31000}, {10114, 25005}}, costumes, actors)
 	// Hina as 2B: 2B walks like Hina, and Hina's scenes are played at 2B's size. Yuzuki as another Hina costume:
 	// she has her own walk; Yuzuki's scenes at her size. Yuzuki as 9S: he walks like Yuzuki. A costume or
-	// protagonist the game data lacks, and a costume of the protagonist's own family, ask for nothing.
+	// protagonist the game data lacks asks for nothing, and a costume of the protagonist's own family, as everyone,
+	// for a body that fits where the protagonist does.
 	want := []translation.Motion{
 		{Family: "ch001", Donor: "ch020", Model: "ch001001", DonorModel: "ch020001", NoScenes: true},
 		{Family: "ch002", Donor: "ch021", Model: "ch002001", DonorModel: "ch021001", NoScenes: true},
 		{Family: "ch001", Donor: "ch020", Model: "ch001001", DonorModel: "ch020001", NoController: true},
 		{Family: "ch020", Donor: "ch021", Model: "ch020005", DonorModel: "ch021001", NoController: true},
 		{Family: "ch002", Donor: "ch021", Model: "ch002001", DonorModel: "ch021001", NoController: true},
+		{Family: "ch001", Donor: "ch020", Model: "ch001001", DonorModel: "ch020001", NoController: true, NoScenes: true},
+		{Family: "ch020", Donor: "ch021", Model: "ch020005", DonorModel: "ch021001", NoController: true, NoScenes: true},
+		{Family: "ch020", Donor: "ch020", Model: "ch020005", DonorModel: "ch020001", NoController: true, NoScenes: true},
+		{Family: "ch002", Donor: "ch021", Model: "ch002001", DonorModel: "ch021001", NoController: true, NoScenes: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%v", got)
@@ -36,7 +41,7 @@ func TestStoryMotions(t *testing.T) {
 }
 
 // Mama's kind is named by minus its actor. Mama shown as 2B: 2B gets a walk, and none of Mama's clips are fitted.
-// Hina shown as Mama: Mama moves her own way, nothing is built.
+// Hina shown as Mama: Mama moves her own way, nothing is built but a body that fits.
 func TestStoryMotionsMama(t *testing.T) {
 	costumes := []masterdata.EntityMCostume{{CostumeId: 10113, ActorId: 1020001}, {CostumeId: 24003, ActorId: 1001001}}
 	actors := []masterdata.EntityMActor{
@@ -49,6 +54,9 @@ func TestStoryMotionsMama(t *testing.T) {
 		// and under Mama's own names, which the game moves her by whatever she looks like
 		{Family: "ma001", Donor: "ch020", Model: "ch001001", DonorModel: "ch020001", NoScenes: true},
 		{Family: "ma003", Donor: "ch020", Model: "ch001001", DonorModel: "ch020001", NoScenes: true},
+		{Family: "ma001", Donor: "ma004", Model: "ma001001", DonorModel: "ma004001", NoController: true, NoScenes: true},
+		{Family: "ch001", Donor: "ma001", Model: "ch001001", DonorModel: "ma001001", NoController: true, NoScenes: true},
+		{Family: "ma001", Donor: "ch020", Model: "ma001001", DonorModel: "ch020001", NoController: true, NoScenes: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%v", got)

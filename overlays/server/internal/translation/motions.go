@@ -14,10 +14,9 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
-
-	"lunar-tear/server/mobile/unityasset"
 )
 
 // Field motions for the Story characters mod (Pod Programs > Mods > World).
@@ -46,11 +45,14 @@ import (
 // controller (how it stands, walks and runs: NoScenes asks for this alone),
 // and the story's scenes that play the donor's clips, which are served with
 // copies at the model's size (NoController asks for this alone: the family
-// walks like someone else, or with motions of its own).
+// walks like someone else, or with motions of its own). With both it is for
+// neither: only for Model to fit where Donor's models do (motiongaps.go).
 type Motion struct {
 	Family, Donor, Model, DonorModel string
 	NoController, NoScenes           bool
 }
+
+func (w Motion) bodyAlone() bool { return w.NoController && w.NoScenes }
 
 // Motions are the built controllers: their list entries by object id (the
 // family's own controller's, whose bytes they replace) and each one's
@@ -65,7 +67,7 @@ type Motions struct {
 }
 
 const (
-	motionVersion    = "8"
+	motionVersion    = "9"
 	motionMark       = "+motions:"
 	assetBundleClass = 142
 	entryDependency  = 8
@@ -152,24 +154,15 @@ func renameAssetBundle(body []byte, order binary.ByteOrder, rename func(string) 
 // donorPath) as family's: masked as path, its file named as rawOwn's (the
 // family's own controller bundle). crc is list.bin's.
 // files names the clips' files the controller is to play instead of the
-// donor's: (the donor's file, the family's copy).
-func buildMotion(rawDonor, rawOwn []byte, donorPath, path, donor, family string, files [][2]string) (out []byte, crc uint32, err error) {
-	read := func(raw []byte, name string) (*nodeBundle, error) {
-		plain, err := unityasset.Unmask(raw, name)
-		if err != nil {
-			return nil, err
-		}
-		b, err := readNodes(plain)
-		if err == nil && len(b.nodes) != 1 {
-			err = fmt.Errorf("bundle has %d files, want 1", len(b.nodes))
-		}
-		return b, err
-	}
-	b, err := read(rawDonor, donorPath)
+// donor's: (the donor's file, the family's copy). fills are the states it
+// leaves empty that are to play something, rests the ones it is not to report
+// (motiongaps.go). A family that keeps its own controller is its own donor.
+func buildMotion(rawDonor, rawOwn []byte, donorPath, path, donor, family string, files [][2]string, fills []gapFill, rests []uint32) (out []byte, crc uint32, err error) {
+	b, err := loneFile(rawDonor, donorPath)
 	if err != nil {
 		return nil, 0, fmt.Errorf("%s: %w", donorPath, err)
 	}
-	own, err := read(rawOwn, path)
+	own, err := loneFile(rawOwn, path)
 	if err != nil {
 		return nil, 0, fmt.Errorf("%s: %w", path, err)
 	}
@@ -177,7 +170,7 @@ func buildMotion(rawDonor, rawOwn []byte, donorPath, path, donor, family string,
 	data, n, err := rewriteObjects(b.nodes[0].data, assetBundleClass, func(body []byte, order binary.ByteOrder) ([]byte, error) {
 		return renameAssetBundle(body, order, func(s string) string {
 			to := strings.ReplaceAll(s, donor, family)
-			renamed = renamed || to != s
+			renamed = renamed || to != s || donor == family && strings.Contains(s, donor)
 			return to
 		})
 	})
@@ -192,6 +185,11 @@ func buildMotion(rawDonor, rawOwn []byte, donorPath, path, donor, family string,
 			return nil, 0, fmt.Errorf("%s does not play the clip file %s", donorPath, f[0])
 		}
 		data = bytes.ReplaceAll(data, []byte(f[0]), []byte(f[1]))
+	}
+	if len(fills)+len(rests) > 0 {
+		if data, err = fitController(data, fills, rests); err != nil {
+			return nil, 0, fmt.Errorf("%s: %w", donorPath, err)
+		}
 	}
 	b.nodes[0].data, b.nodes[0].name = data, own.nodes[0].name
 	bundle, err := writeNodes(b)
@@ -391,6 +389,19 @@ func wantedMotions(wants []Motion) []Motion {
 	return out
 }
 
+// motionControllers is wantedMotions and the families asked for only in the
+// story's scenes: those keep their own controller, which may lack a move.
+func motionControllers(wants []Motion) []Motion {
+	out := wantedMotions(wants)
+	for _, w := range wants {
+		if w.NoController && !w.NoScenes && w.Family != "" && w.Donor != "" && !slices.ContainsFunc(out, func(o Motion) bool { return o.Family == w.Family }) {
+			out = append(out, Motion{Family: w.Family, Donor: w.Family})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Family < out[j].Family })
+	return out
+}
+
 // motionPairs is every (family, donor) of wants once, sorted: each replaced
 // protagonist's motions are scaled for the model that stands in for it, also
 // when another protagonist's controller is the one the family moves with.
@@ -398,7 +409,7 @@ func motionPairs(wants []Motion) []Motion {
 	at, out := map[[2]string]int{}, []Motion(nil)
 	for _, w := range wants {
 		k := [2]string{w.Family, w.Donor}
-		if w.Family == "" || w.Donor == "" || w.Family == w.Donor {
+		if w.Family == "" || w.Donor == "" || w.Family == w.Donor || w.bodyAlone() {
 			continue
 		}
 		if i, seen := at[k]; seen { // asked for twice: for everything either asks for
@@ -475,7 +486,8 @@ func heldMotions(dir, id string) map[string]Entry {
 // 25%" (2026-12-01).
 func buildMotions(assets, listPath, listMD5, dir string, wants []Motion, still []int32) (*Motions, error) {
 	pairs := motionPairs(wants)
-	if len(pairs) == 0 && len(still) == 0 {
+	bodies, bodiesFor := standInBodies(wants)
+	if len(pairs) == 0 && len(still) == 0 && len(bodies) == 0 {
 		return nil, nil
 	}
 	key := motionVersion + ":" + listMD5
@@ -509,6 +521,9 @@ func buildMotions(assets, listPath, listMD5, dir string, wants []Motion, still [
 		}
 		key += fmt.Sprintf(":%s=%s*%.4f/%v/%v", w.Family, w.Donor, r, w.NoController, w.NoScenes)
 		paths[motionPath(w.Family)], paths[motionPath(w.Donor)] = true, true
+	}
+	for _, model := range bodies {
+		key += fmt.Sprintf(":%s@%v", model, bodiesFor[model])
 	}
 	file := func(e Entry) string { return filepath.Join(dir, e.MD5+".assetbundle") }
 	if data, err := os.ReadFile(filepath.Join(dir, "motions.json")); err == nil {
@@ -624,18 +639,84 @@ func buildMotions(assets, listPath, listMD5, dir string, wants []Motion, still [
 		return out, files, nil
 	}
 
-	for _, w := range wantedMotions(wants) { // a family's controller: its first donor's
+	// gapsIn are the moves family's stand-ins need and the controller of walk leaves empty: the replaced
+	// protagonists', at the model's size; and the resting states it reports that those do not have (motiongaps.go).
+	controllers := map[string]*controller{}
+	controllerAt := func(family string) (*controller, error) {
+		if c, ok := controllers[family]; ok {
+			return c, nil
+		}
+		raw, err := os.ReadFile(bannerBundlePath(assets, motionPath(family)))
+		if err != nil {
+			return nil, err
+		}
+		c, err := controllerOf(raw, motionPath(family))
+		if err == nil {
+			controllers[family] = c
+		}
+		return c, err
+	}
+	gapsIn := func(family, walk string) (fills []gapFill, rests []uint32, err error) {
+		taken := map[uint32]bool{}
+		for _, pair := range pairs {
+			if pair.Family != family || pair.NoScenes || !moves[motionPath(pair.Donor)] {
+				continue
+			}
+			own, err := controllerAt(walk)
+			if err != nil {
+				return nil, nil, err
+			}
+			protagonist, err := controllerAt(pair.Donor)
+			if err != nil {
+				return nil, nil, err
+			}
+			copied := map[string]copiedClip{}
+			for _, d := range listed[motionPath(pair.Donor)].deps {
+				move, clip := strings.CutPrefix(clips.byNumber[d].path, donorClipPrefix(pair.Donor))
+				if !clip {
+					continue
+				}
+				c, err := copyOf(d, family)
+				if err != nil {
+					return nil, nil, err
+				}
+				if c.ok {
+					copied[c.files[0]] = copiedClip{c.files[1], c.number, pair.Donor, move}
+				}
+			}
+			fills = append(fills, gapsOf(own, protagonist, copied, taken)...)
+			rests = append(rests, restsOf(own, protagonist)...)
+		}
+		slices.Sort(rests) // who stands in for two protagonists finds the same ones twice
+		return fills, slices.Compact(rests), nil
+	}
+	type given struct {
+		family, walk string
+		fills        []gapFill
+	}
+	var gave []given // the families given a walk or moves, in the wants' order, for their settings
+
+	for _, w := range motionControllers(wants) { // a family's controller: its own, or its first donor's
 		path, donorPath := motionPath(w.Family), motionPath(w.Donor)
 		own, ok := listed[path]
+		if ok && moves[path] {
+			w.Donor, donorPath = w.Family, path // it walks with its own
+		}
 		donor, donorOK := listed[donorPath]
 		switch {
 		case !ok || !donorOK:
 			log.Printf("[Motions] %s from %s: not in the game files", w.Family, w.Donor)
 			continue
-		case moves[path]:
-			continue // it walks with its own
 		case !moves[donorPath]:
 			log.Printf("[Motions] %s from %s: %s has no field motions either", w.Family, w.Donor, w.Donor)
+			continue
+		}
+		fills, rests, err := gapsIn(w.Family, w.Donor)
+		if err != nil {
+			log.Printf("[Motions] %s: %v (without the moves %s lacks)", w.Family, err, w.Donor)
+			fills, rests = nil, nil
+		}
+		if w.Donor == w.Family && len(fills)+len(rests) == 0 {
 			continue
 		}
 		rawDonor, err := os.ReadFile(bannerBundlePath(assets, donorPath))
@@ -648,11 +729,13 @@ func buildMotions(assets, listPath, listMD5, dir string, wants []Motion, still [
 			log.Printf("[Motions] %s: %v", w.Family, err)
 			continue
 		}
-		deps, files, err := withCopies(donor.deps, w.Family)
-		if err != nil {
-			return nil, err
+		deps, files := donor.deps, [][2]string(nil)
+		if w.Donor != w.Family {
+			if deps, files, err = withCopies(donor.deps, w.Family); err != nil {
+				return nil, err
+			}
 		}
-		out, crc, err := buildMotion(rawDonor, rawOwn, donorPath, path, w.Donor, w.Family, files)
+		out, crc, err := buildMotion(rawDonor, rawOwn, donorPath, path, w.Donor, w.Family, files, fills, rests)
 		if err != nil {
 			log.Printf("[Motions] %s from %s: %v", w.Family, w.Donor, err)
 			continue
@@ -661,9 +744,91 @@ func buildMotions(assets, listPath, listMD5, dir string, wants []Motion, still [
 		if err := save(e, out); err != nil {
 			return nil, err
 		}
+		deps = slices.Clone(deps)
+		for _, f := range fills {
+			if !slices.Contains(deps, f.copy.number) {
+				deps = append(deps, f.copy.number)
+			}
+		}
+		if w.Donor != w.Family || len(fills) > 0 {
+			gave = append(gave, given{w.Family, w.Donor, fills})
+		}
 		m.Entries[e.ObjectID], m.Deps[e.ObjectID] = e, deps
 		fmt.Fprintf(built, "%s:%s:%v;", e.ObjectID, e.MD5, deps) // in the wants' order, which is sorted
-		log.Printf("[Motions] %s moves with %s's field motions (%d clips at ×%.3f)", w.Family, w.Donor, len(files), ratios[[2]string{w.Family, w.Donor}])
+		if w.Donor == w.Family {
+			log.Printf("[Motions] %s keeps its field motions (%d moves from who it stands in for)", w.Family, len(fills))
+		} else {
+			log.Printf("[Motions] %s moves with %s's field motions (%d clips at ×%.3f, %d moves from who it stands in for)", w.Family, w.Donor, len(files), ratios[[2]string{w.Family, w.Donor}], len(fills))
+		}
+	}
+
+	if len(gave) > 0 { // what the game knows of the moves those controllers have (motiongaps.go)
+		settings := map[string]bool{}
+		for _, g := range gave {
+			settings[settingPath(g.family)] = true
+		}
+		own, _, err := listedMotions(list, settings)
+		if err != nil {
+			return nil, err
+		}
+		for _, g := range gave {
+			path := settingPath(g.family)
+			setting, ok := own[path]
+			if !ok {
+				log.Printf("[Motions] %s: not in the game files (%s cannot climb, fall or turn)", path, g.family)
+				continue
+			}
+			out, crc, err := withMovesOf(assets, g.family, g.walk, g.fills)
+			if err != nil {
+				log.Printf("[Motions] %s: %v (%s cannot climb, fall or turn)", path, err, g.family)
+				continue
+			}
+			e := entryOf(setting.objectID, path, out, crc)
+			if err := save(e, out); err != nil {
+				return nil, err
+			}
+			m.Entries[e.ObjectID], m.Deps[e.ObjectID] = e, setting.deps
+			fmt.Fprintf(built, "%s:%s;", e.ObjectID, e.MD5)
+		}
+	}
+
+	if len(bodies) > 0 { // the stand-ins' bodies, no wider than who they stand in for (motiongaps.go)
+		paths := map[string]bool{}
+		for _, model := range bodies {
+			paths[bodyPath(model)] = true
+			for _, donor := range bodiesFor[model] {
+				for _, look := range storyLooks {
+					paths[bodyPath(donor+look)] = true
+				}
+			}
+		}
+		own, _, err := listedMotions(list, paths)
+		if err != nil {
+			return nil, err
+		}
+		for _, model := range bodies {
+			path := bodyPath(model)
+			body, ok := own[path]
+			if !ok {
+				log.Printf("[Motions] %s: not in the game files", path)
+				continue
+			}
+			out, crc, err := narrowed(assets, model, bodiesFor[model], func(path string) bool { _, ok := own[path]; return ok })
+			if err != nil {
+				log.Printf("[Motions] %s: %v (%s may not fit through)", path, err, model)
+				continue
+			}
+			if out == nil {
+				continue
+			}
+			e := entryOf(body.objectID, path, out, crc)
+			if err := save(e, out); err != nil {
+				return nil, err
+			}
+			m.Entries[e.ObjectID], m.Deps[e.ObjectID] = e, body.deps
+			fmt.Fprintf(built, "%s:%s;", e.ObjectID, e.MD5)
+			log.Printf("[Motions] %s is as wide as %v", model, bodiesFor[model])
+		}
 	}
 
 	{ // the scenes that play a donor's clips: the same scenes, with the copies
