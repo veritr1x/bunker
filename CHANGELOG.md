@@ -4,12 +4,41 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
-## Unreleased
+## 2.20.0 (2027-01-02)
 
 ### Story controls
 
 - Hear a line again from the story's **LOG**. Lines with voice acting have a speaker beside them. Tap one to play its voice, and tap it again to stop. The story stays paused, and its own voice goes on from where it was when you close the log. Lines logged before this update have no speaker.
 - **LOG** stays beside AUTO on the first stairs of the story. It used to drop far below, under a message box that was not there.
+
+### Story characters
+
+- Characters you put in someone else's place can climb ladders and jump down. Kainé in Yurie's place used to stop at the library's ladder, and the story never went on ([issue 64](https://github.com/veritr1x/reincomp/issues/64)). The game may ask for a small download the first time.
+- They are also no wider than the character they replace, so they no longer get stuck beside a wall after a jump.
+
+### Real-time battles
+
+- Choose the camera for your battles. **Cinematic**, the new default, follows from behind your fighter with a wider view. **Tactical** is the high view from earlier versions. **Original** stays low and close, like the turn-based battles. Tap **MODS** and then **Camera Style**, or press **D-pad down** or **C**. Your choice is kept ([re[in]comp issue 65](https://github.com/veritr1x/reincomp/issues/65)).
+- The list of controls at the top no longer runs under the **MODS** button.
+
+### Controllers
+
+- **A** ticks the checkbox you chose with the D-pad, once per press. In some dialogs it pressed OK or ticked the box twice, so nothing changed ([re[in]comp issue 66](https://github.com/veritr1x/reincomp/issues/66)).
+- The D-pad responds sooner on screens with many buttons, and left and right leave a list that only runs up and down.
+- In the in-battle **MODS** dialog, **A** keeps switching the row you chose, and **B** or your phone's Back only closes the dialog. A second **A** used to close it, and Back also opened the battle's menu.
+- On Windows and Linux, give actions to the mouse buttons and the wheel. **Pod Programs › Controller** has a new **Mouse** column on every tab, and each tab has its own choices.
+- On Windows and Linux, the mouse cursor is hidden while you use the controller, in the game and in Bunker. Move the mouse or click to bring it back ([issue 47](https://github.com/veritr1x/bunker/issues/47)).
+
+### Mission passes
+
+- Earn a finished mission pass again. In **Pod Programs › Mission Editor**, open **Pass · Daily** or **Pass · Special** and choose **Reset pass**. The points, claimed levels and missions of the open pass start over. Claim anything waiting first, because unclaimed rewards are lost. Bunker backs up your save, and a premium pass you bought stays.
+
+### Web builder
+
+- Windows builds show how much of the game runtime has downloaded.
+- You can build the Windows runtime on your own PC instead of downloading it. Choose **Compile locally on first launch** under **Windows runtime**, and keep the EXE and PAK in the same folder. The first start then compiles the game, which can take hours on a slower PC. If it is interrupted, open the EXE again to continue.
+
+Use [re[in]comp 1.19.0](https://github.com/veritr1x/reincomp/releases/tag/v1.19.0) or the [five-platform web builder](https://veritr1x.github.io/bunker/). On Switch, the player offers this version when it starts.
 
 ## 2.19.0 (2027-01-01)
 
