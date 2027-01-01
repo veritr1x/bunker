@@ -163,6 +163,20 @@ def real_time_controls(request):
     return controls if controls == "touch" else None
 
 
+def story_buttons_path():
+    """Path of the file that hides the story's buttons (native/ui/story_hud.c reads it again while the game runs)."""
+    return config.GAME_DB_PATH.parent / "story_buttons.conf"
+
+
+STORY_BUTTONS = {"hidePauseButton": "hide_pause", "hideLogButton": "hide_log"}
+
+
+def story_buttons_offered(request):
+    """Whether this game has the story's pause and LOG buttons: the player that runs these pages says so."""
+    state = getattr(getattr(request, "app", None), "state", None)
+    return bool(getattr(state, "story_buttons", False))
+
+
 def startup_path():
     """Path of the skip-startup configuration file."""
     return config.GAME_DB_PATH.parent / "skip_startup.conf"
@@ -334,6 +348,8 @@ def view(request: Request, message: str = "", error: str = ""):
             "free_camera_offered": free_camera_offered(request),
             "free_camera": read_switch(free_camera_path()),
             "startup": read_switches(startup_path()),
+            "story_buttons_offered": story_buttons_offered(request),
+            "story_buttons": read_switches(story_buttons_path()),
             "battle_mods": read_switches(battle_mods_path()),
             "battle_options": BATTLE_OPTIONS,
             "real_time_controls": real_time_controls(request),
@@ -402,6 +418,8 @@ async def save(request: Request):
     try:
         if free_camera_offered(request):
             write_switch(free_camera_path(), form.get("freeCamera") == "on")
+        if story_buttons_offered(request):
+            write_switches(story_buttons_path(), {key for name, key in STORY_BUTTONS.items() if form.get(name) == "on"})
         # Off the event loop: a challenge change rewrites the game data for seconds.
         reapplied = await run_in_threadpool(save_settings, {k: form_value(k, form.get(k), form) for k in KEYS})
         startup = {key for name, key in STARTUP_SWITCHES.items() if form.get(name) == "on"}

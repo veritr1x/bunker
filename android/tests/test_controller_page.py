@@ -349,3 +349,31 @@ class TestDesktop:
 
     def test_every_button_has_a_key(self):
         assert set(self.controller.KEYS) == {row["id"] for row in self.controller.LAYOUT} | {"dpad"}
+
+
+def slot(key):
+    return input_bindings.KEYS[key] + 32
+
+
+def test_the_key_that_pauses_the_story_is_the_computers_only():
+    for platform, there in (("windows", True), ("linux", True), ("android", False), ("ios", False), ("switch", False)):
+        actions = [row[0] for row in input_bindings.layout(platform)["rows"]["field"]]
+        assert ("pause" in actions) == there
+
+
+@pytest.mark.parametrize(
+    ("saved", "key"),
+    [
+        ({"R": "P"}, "R"),  # running took P before the story could be paused
+        ({"R": "P", "M": "R"}, "M"),  # and the menu took running's
+        ({"R": "L"}, "P"),
+        ({"R": "P", "P": "J"}, "J"),
+    ],
+)
+def test_a_layout_saved_before_the_pause_keeps_all_its_keys(tmp_path, saved, key):
+    conf = tmp_path / "controller.conf"
+    conf.write_text("".join(f"bind.0.{slot(a)}={slot(b)}\n" for a, b in saved.items()))
+    changes = input_bindings.read(conf, "windows")
+    for name, value in saved.items():
+        assert changes[f"bind.0.{slot(name)}"] == slot(value)
+    assert changes.get(f"bind.0.{slot('P')}", slot("P")) == slot(key)

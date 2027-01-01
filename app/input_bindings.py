@@ -33,6 +33,7 @@ FIELD = (
     ("menu", 10, "M"),
     ("skip", 2, "Space"),
     *MOVE,
+    ("pause", 0, "P"),  # Windows and Linux only (layout)
 )
 ACTIONS = {
     "field": FIELD,
@@ -71,6 +72,8 @@ def layout(platform):
     for scope in SCREENS:
         items = []
         for action, pad, key in ACTIONS[scope]:
+            if action == "pause" and platform not in ("windows", "linux"):
+                continue  # only the computers' players pause the story
             items.append([action, pad, KEYS[default_key(platform, scope, action, key)] + 32])
         rows[scope] = items
         # The launcher, Back, movement D-pad, free-camera chord and system
@@ -135,6 +138,14 @@ def carry_over(changes, platform):
         changes.setdefault(f"bind.0.{use}", changes.pop(enter))
     elif use in [value for name, value in changes.items() if name.startswith("bind.0.")]:
         changes.setdefault(f"bind.0.{use}", KEYS["Enter"] + 32)  # E already does something else
+    # A layout from before the story could be paused: its key goes to the first one left over when P does something else.
+    pause = f"bind.0.{KEYS['P'] + 32}"
+    if pause not in changes:
+        slot = KEYS["P"] + 32
+        while taken := next((name for name, value in changes.items() if name.startswith("bind.0.") and value == slot), None):
+            slot = int(taken.rsplit(".", 1)[1])
+        if slot != KEYS["P"] + 32:
+            changes[pause] = slot
 
 
 def read(path, platform):

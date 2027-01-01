@@ -7,6 +7,7 @@ import asyncio
 import json
 import re
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from html import unescape
 from pathlib import Path
 from types import SimpleNamespace
@@ -637,6 +638,38 @@ class TestPage:
                 state.desktop_pods = mode == "desktop"
                 asyncio.run(android_mods.save(request))
                 assert not path.exists()
+
+    def test_story_buttons_are_hidden_where_the_game_has_them(self, render, monkeypatch, tmp_path):
+        save = _SaveSettings()
+        monkeypatch.setattr(android_mods.config, "GAME_DB_PATH", tmp_path / "game.db")
+        monkeypatch.setattr(android_mods, "save_settings", save)
+        monkeypatch.setattr(android_mods, "read_settings", lambda: dict(android_mods.OFF))
+        path = tmp_path / "story_buttons.conf"
+        names = {"hidePauseButton": "hide_pause", "hideLogButton": "hide_log"}
+        assert not any(name in render() for name in names)
+        form = _AsyncForm({})
+        desktop = SimpleNamespace(form=form, app=SimpleNamespace(state=SimpleNamespace(story_buttons=True)))
+        phone = SimpleNamespace(form=form, app=SimpleNamespace(state=SimpleNamespace()))
+
+        async def saves():
+            for selected in (set(names), *({name} for name in names), set()):
+                form.values = dict.fromkeys(selected, "on")
+                response = await android_mods.save(desktop)
+                assert "next launch" not in parse_qs(urlparse(response.headers["location"]).query)["message"][0]
+                hidden = android_mods.read_switches(path)
+                assert hidden == {names[name] for name in selected}
+                html = render(story_buttons_offered=True, story_buttons=hidden)
+                interface = html[html.index('data-group="interface"') :]
+                for name in names:
+                    assert f'name="{name}"{" checked" if name in selected else ""}>' in interface
+            assert not path.exists()
+            path.write_text("hide_log=on\n")
+            await android_mods.save(phone)  # its page has no such entries, and leaves the computer's alone
+            assert path.read_text() == "hide_log=on\n"
+
+        # A loop of its own: a browser test that ran before in this process may still hold this thread's.
+        with ThreadPoolExecutor(1) as pool:
+            pool.submit(asyncio.run, saves()).result()
 
     def test_free_camera_is_offered_only_where_the_game_has_it(self):
         assert not android_mods.free_camera_offered(SimpleNamespace())

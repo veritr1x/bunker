@@ -122,8 +122,9 @@ depend on your score, and fixed-party story fights keep their original difficult
   Under **Interface**, turn on **Hide limited-time sale notifications** to hide countdown
   banners for packs, shops and summons. Mission alerts still appear and the offers stay available.
   You can also hide the mission and gift counts or Mama’s roulette button.
+  On Windows and Linux you can hide the story’s pause button and its **LOG** button as well. These two change at once.
   Hiding counts leaves your rewards in Missions and Gift Box for you to claim. Gifts can still expire.
-  Startup and interface changes take effect on the next launch.
+  Other startup and interface changes take effect on the next launch.
   "Comfort" turns on the Comfort Mod's set and "Everything" turns on the gameplay mods
   except challenges. Presets leave Battle, Startup, Interface and Camera alone. Most of the Comfort set comes from the
   [Lunar Tear Comfort Mod](https://github.com/NavHobbyDev/lunar-tear-comfort-mod) by NavHobbyDev.
