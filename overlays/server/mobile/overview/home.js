@@ -271,7 +271,7 @@
   // also once Later put the offer away; the icon asks for it back (update-show).
   // Only these action names leave the page, as update-<name>.
   const updateBox = byId('update');
-  const updateActions = ['install','compile','builder','notes','later','skip','cancel'];
+  const updateActions = ['install','builder','notes','later','skip','cancel'];
   for (const b of updateBox.querySelectorAll('[data-update]')) {
     b.onclick = () => { if (state?.update?.actions?.[b.dataset.update]) send('update-' + b.dataset.update); };
   }
