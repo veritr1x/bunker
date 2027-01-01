@@ -280,6 +280,56 @@ class TestSiteFiles:
             with pytest.raises(SystemExit, match="master data"):
                 build_site.check_output(root)
 
+    @pytest.mark.parametrize("region", ["global", "jp"])
+    def test_dual_runtime_stages_only_its_half_of_the_shared_tools(self, tmp_path, region):
+        kit = tmp_path / "kit"
+        runtime = tmp_path / "runtime"
+        runtime.mkdir()
+        master, sha = build_site.DESKTOP_MASTERS[region]
+        plan = {"region": region, "apkSHA256": build_site.DESKTOP_APKS[region], "masterName": master, "masterSHA256": sha}
+        special = {"game-plan.json": json.dumps(plan), "link/runtime-link.json": json.dumps({"region": region})}
+        parts = ["compiler.common01", "compiler.common02", "compiler.part01"]
+        files = {}
+        for name in (*build_site.WINDOWS_FILES, *parts):
+            path = kit / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(special.get(name, name).encode())
+            files[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        manifest = json.dumps(
+            {
+                "format": 1,
+                "region": region,
+                "bunkerVersion": "1.2.3",
+                "preparedRuntimeFormat": 1,
+                "files": files,
+                "firstLaunchCompiler": {"parts": parts, "exeSHA256": "b" * 64},
+            }
+        ).encode()
+        (kit / "kit.json").write_bytes(manifest)
+        (runtime / "runtime.part001").write_bytes(b"runtime")
+        (runtime / "runtime.json").write_text(
+            json.dumps(
+                {
+                    "format": 1,
+                    "kitSHA256": hashlib.sha256(manifest).hexdigest(),
+                    "size": 1,
+                    "chunks": ["a" * 64],
+                    "parts": [{"size": 7, "sha256": hashlib.sha256(b"runtime").hexdigest()}],
+                }
+            )
+        )
+        out = tmp_path / "pages"
+        release = build_site.desktop_release(out, "1.2.3", kit, runtime, region=region, pages=True)
+        assert release["windowsLocal"] is True
+        assert release["windowsRuntime"] == hashlib.sha256((runtime / "runtime.json").read_bytes()).hexdigest()
+        built = out / ("windows-jp" if region == "jp" else "windows")
+        assert (built / "compiler.common01").exists() == (region == "global")
+        assert (built / "compiler.common02").exists() == (region == "jp")
+        assert (built / "compiler.part01").is_file()
+        (kit / "compiler.common02").write_bytes(b"corrupt")
+        with pytest.raises(ValueError, match="does not match its manifest"):
+            build_site.desktop_release(tmp_path / "bad", "1.2.3", kit, runtime, region=region, pages=True)
+
     def test_prepared_runtime_requires_matching_kit_and_intact_parts(self, tmp_path):
         root = tmp_path
         kit, pack = root / "kit", root / "pack"

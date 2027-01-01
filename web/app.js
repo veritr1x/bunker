@@ -100,7 +100,9 @@ function update() {
   const desktop = windows || linux || nx;
   const selection = desktop ? desktopSelection() : ios ? {} : androidSelection();
   const {profile, error, pending} = selection;
-  const {windows: windowsAvailable, windowsRuntime, windowsFirstLaunch, linuxRelease, reincompVersion} = selection.release || {};
+  const {windows: windowsAvailable, windowsRuntime, windowsFirstLaunch, windowsLocal, linuxRelease, reincompVersion} = selection.release || {};
+  $("runtime-choice").hidden = !windows || !windowsLocal;
+  $("runtime-mode").disabled = building || !windows || !windowsLocal;
   const bunkerVersion = site?.version;
   if (bunkerVersion) $("bunker-version").textContent = desktop && reincompVersion
     ? "BUILDS REINCOMP " + reincompVersion + " · BUNKER " + bunkerVersion : "BUILDS BUNKER " + bunkerVersion;
@@ -127,7 +129,9 @@ function update() {
     : linux
     ? `Builds a Linux TAR from your two files. The first start downloads the runtime (${Math.ceil((linuxRelease?.size || 0) / 1048576)} MB). Choose your resource dump when you play.`
     : windows
-    ? (windowsRuntime ? "Builds the Windows game in your browser. The first build downloads about 630 MB. Choose your game resources in the launcher."
+    ? (windowsLocal && $("runtime-mode").value === "local"
+      ? "Downloads the compiler and player files. Save the EXE and PAK together. Your PC compiles the runtime on first launch. This can take hours. Reopen the EXE to resume."
+      : windowsRuntime ? "Downloads the ready-to-play runtime and player files. Choose your game resources in the launcher."
       : windowsFirstLaunch ? "Save the EXE and PAK in the same folder. You can then close this tab. The EXE compiles the game on your PC the first time you run it. If interrupted, run the EXE again to resume."
       : windowsAvailable ? "The first Windows build can take hours. Keep this tab open. To resume, choose the same files in this browser. Choose your game resources in the launcher." : "The Windows compiler is not included in this build of the site.")
     : "Takes a few minutes and needs about 2 GB of free memory. A desktop browser works best.";
@@ -178,6 +182,10 @@ for (const id of ["game", "master"]) $(id).addEventListener("change", () => {
   update();
 });
 for (const id of ["app-id", "app-name", "port-offset"]) $(id).addEventListener("input", update);
+$("runtime-mode").addEventListener("change", () => {
+  $("result").style.display = "none";
+  update();
+});
 
 $("build").addEventListener("click", () => {
   if (building) return;
@@ -210,11 +218,14 @@ $("build").addEventListener("click", () => {
   worker.onerror = (event) => endBuild("Build failed: " + event.message);
   worker.onmessage = handleMessage;
   worker.postMessage({ platform: platform(), game, master, portOffset, windowsRuntime, windowsFirstLaunch, linuxRelease, switchRelease: switchPlayer,
+    compileLocally: platform() === "windows" && selection.release?.windowsLocal === true && $("runtime-mode").value === "local",
+    sharedTools: site?.jp?.separateSite === true,
     separateSite: selection.release?.separateSite === true, switchCompanion: site?.switchCompanion === true,
     appId: identity.appId, appName: identity.appName });
 });
 
 function endBuild(message) {
+  $("runtime-progress").hidden = true;
   worker.terminate();
   building = false;
   document.querySelectorAll("input[name=platform]").forEach(r => { r.disabled = false; });
@@ -223,7 +234,18 @@ function endBuild(message) {
 }
 
 function handleMessage({ data }) {
-  if (data.type === "log") log(data.value);
+  if (data.type === "runtime-progress") {
+    const {received, total} = data.value;
+    const mib = bytes => (bytes / 1048576).toFixed(1);
+    $("runtime-meter").max = total;
+    $("runtime-meter").value = received;
+    $("runtime-count").textContent = 'Windows runtime · ' + Math.floor(100 * received / total) + '% · ' + mib(received) + ' / ' + mib(total) + ' MiB';
+    $("runtime-progress").hidden = false;
+  }
+  if (data.type === "log") {
+    $("runtime-progress").hidden = true;
+    log(data.value);
+  }
   if (data.type === "error") endBuild("Build failed: " + data.value);
   if (data.type === "done") {
     const { name, blob, split, dataName } = data.value;

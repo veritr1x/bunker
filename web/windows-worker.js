@@ -11,7 +11,10 @@ self.onmessage = async ({ data }) => {
     if ((kit.region ?? "global") !== region) throw new Error("The Windows kit does not match this APK.");
     log("Building " + label + " 3.7.1 for Windows…");
     const { compileWindows } = await import(`./${folder}/compiler.mjs`);
+    if (data.compileLocally && !kit.firstLaunchCompiler?.exeSHA256) throw Error("No local compiler for this edition.");
     const blob = await compileWindows({ apk: data.game, master: data.master, log, preparedRuntime: data.windowsRuntime,
+      compileLocally: data.compileLocally === true, sharedTools: data.sharedTools === true,
+      runtimeProgress: value => self.postMessage({ type: "runtime-progress", value }),
       firstLaunch: data.windowsFirstLaunch === true });
     if (!(blob instanceof Blob) || blob.size < 512) throw new Error("The compiler returned an incomplete Windows executable.");
     const header = new DataView(await blob.slice(0, 64).arrayBuffer());

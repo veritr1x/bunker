@@ -151,6 +151,8 @@ def published_jp(info, metadata):
         raise ValueError("The published Japanese desktop site must match this release")
     check_linux_release(info["linuxRelease"], metadata, "jp")
     release = {k: info[k] for k in ("separateSite", "windows", "reincompVersion", "windowsRuntime", "linuxRelease")}
+    if info.get("windowsLocal") is True:
+        release["windowsLocal"] = True
     if "switchRelease" in info:
         release["switchRelease"] = check_switch_release(info["switchRelease"], "jp")
     return release
@@ -323,13 +325,23 @@ def windows_bundle(source, target, bunker_version, region="global", *, master_on
         with member.open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
                 raise ValueError(f"Windows compiler file does not match its manifest: {name}")
-        # A pinned prepared runtime bypasses the compiler and linker. Check the
-        # complete signed-off kit above, then omit those tools from Pages only.
-        # Keep the JS import graph, player, Pyodide and master-data tools.
+        # Pages shares the native tools between projects. Omit the separate
+        # browser compiler and linker after checking the full source kit.
         if prepared_only and (
-            name.startswith("sources/") or (name.startswith("link/") and name != "link/runtime-link.json")
-            or name in {"lift.wasm", "poll.wasm", "coff.wasm", "gnu-link.wasm", "aarch64.bc",
-                        "heads-il2cpp.txt", "heads-unity.txt", "spring_group.entries"}
+            name == ("compiler.common01" if region == "jp" else "compiler.common02")
+            or name.startswith("sources/")
+            or (name.startswith("link/") and name != "link/runtime-link.json")
+            or name
+            in {
+                "lift.wasm",
+                "poll.wasm",
+                "coff.wasm",
+                "gnu-link.wasm",
+                "aarch64.bc",
+                "heads-il2cpp.txt",
+                "heads-unity.txt",
+                "spring_group.entries",
+            }
         ):
             continue
         dest = target / path
@@ -358,6 +370,18 @@ def desktop_release(out, version, kit, runtime=None, linux=None, region="global"
         release["reincompVersion"] = reincomp
     if runtime:
         release["windowsRuntime"] = prepared_windows_runtime(runtime, kit, target)
+        index = json.loads((target / "kit.json").read_bytes())
+        compiler = index.get("firstLaunchCompiler", {})
+        if "exeSHA256" in compiler:
+            parts = compiler.get("parts", [])
+            if (
+                not re.fullmatch("[a-f0-9]{64}", compiler["exeSHA256"])
+                or parts[:2] != ["compiler.common01", "compiler.common02"]
+                or len(parts) < 3
+                or any(part not in index["files"] for part in parts)
+            ):
+                raise ValueError("Incomplete first-launch Windows compiler")
+            release["windowsLocal"] = True
     else:
         offline = json.loads((target / "kit.json").read_bytes()).get("firstLaunchCompiler")
         if first_launch and not offline:
@@ -602,6 +626,8 @@ def check_pages_targets(metadata):
     """Both projects must be ready before replacing the public builder."""
     if metadata.get("switchOnly") or not metadata.get("jp", {}).get("separateSite"):
         raise ValueError("Publish the full builder with its separate Japanese project")
+    if metadata.get("windowsLocal") != metadata["jp"].get("windowsLocal"):
+        raise ValueError("Both Windows editions must share the same compiler tools")
     for region, release in (("global", metadata), ("jp", metadata["jp"])):
         if not (release.get("windows") and release.get("windowsRuntime") and release.get("linuxRelease")):
             raise ValueError(f"Missing {region} Windows or Linux release")

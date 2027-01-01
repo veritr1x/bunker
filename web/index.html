@@ -96,6 +96,9 @@
   button#build:disabled { opacity: .4; cursor: default; }
   #log { white-space: pre-wrap; font: 12px/1.8 var(--mono); background: var(--log); color: var(--on-log); padding: 12px 14px; max-height: 260px; overflow: auto; }
   #log:empty { display: none; }
+  #runtime-choice select { font: inherit; color: inherit; background: transparent; border: 1px solid currentColor; padding: 8px; max-width: 100%; }
+  #runtime-choice option { color: CanvasText; background: Canvas; }
+  #runtime-progress progress { display: block; width: 100%; height: 12px; accent-color: var(--command); }
   #result { display: none; }
   #download { align-self: flex-start; text-decoration: none; background: var(--command); color: var(--on-command); padding: 14px 20px; font-weight: 700; letter-spacing: .2em; font-size: 13px; }
   @media (max-width: 480px) {
@@ -203,6 +206,12 @@
     <section>
       <h2 class="head"><span>[</span><span>03 Build</span><span class="rule"></span><span>]</span></h2>
       <div class="frame">
+        <label id="runtime-choice" hidden>Windows runtime
+          <select id="runtime-mode" aria-describedby="build-help">
+            <option value="download">Download runtime</option>
+            <option value="local">Compile locally on first launch</option>
+          </select>
+        </label>
         <p id="build-help">Takes a few minutes and needs about 2 GB of free memory. A desktop browser works best.</p>
         <details id="ports">
           <summary>EXPERIMENTAL :: PORT OFFSET</summary>
@@ -226,6 +235,10 @@
           </div>
         </details>
         <button id="build" disabled>BUILD ▶</button>
+        <label id="runtime-progress" class="field-hint" hidden>
+          <span id="runtime-count"></span>
+          <progress id="runtime-meter" aria-label="Windows runtime download"></progress>
+        </label>
         <div id="log" role="log" aria-live="polite"></div>
       </div>
     </section>
