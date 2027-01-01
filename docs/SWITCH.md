@@ -25,7 +25,7 @@ switch/
         resources/
 ```
 
-Use `BunkerJP/` and `BunkerJP.nro` for JP. Both `revision/0` and `revisions/0` work. If you only have the extracted `0` folder, you can put that directly beside the NRO. Keep each edition in its own directory. To update, close the game, back up the entire directory and replace the NRO. Leave the existing data and saves in place.
+Use `BunkerJP/` and `BunkerJP.nro` for JP. Both `revision/0` and `revisions/0` work. If you only have the extracted `0` folder, you can put that directly beside the NRO. Keep each edition in its own directory. Players newer than re[in]comp 1.17.0 offer new releases when they start and install them on the console. To update an earlier player, or to update by hand, close the game, back up the entire directory and replace the NRO. Leave the existing data and saves in place.
 
 The builder keeps the original master data and the active patch inside your local NRO. The game uses the original to prepare **Content → Campaigns** and custom selections. If your earlier installation has no original file, rebuild the NRO and replace it with the game closed. The player keeps your managed content selection. Choose **Everything open** in Content to switch to the latest runs.
 
