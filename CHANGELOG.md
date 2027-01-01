@@ -4,6 +4,23 @@ What changed in Bunker, newest first. Each day lists its changes by area.
 Commit ids are in brackets. A release's notes are the dated sections
 under its heading, down to the previous release.
 
+## 2.19.0 (2027-01-01)
+
+### Brazilian Portuguese
+
+- Choose **Português (Brasil)** in **Pod Programs › Language** for Bunker, the Archive and in-game text. Thanks to **HunterBr2099** for the translation. Keep Global set to English and return to the title screen if prompted. Lines without a translation keep their original text.
+
+### Story controls
+
+- Tap **LOG** beside SKIP or AUTO to reread up to 120 recent lines, including who said them. The story pauses while you read. The log survives a restart.
+- In **Pod Programs › Mods › Interface**, you can show a pause button or hide LOG. On Windows and Linux, press **P** to pause or resume. Battles and movies keep playing.
+
+### Switch
+
+- Global and JP builds now include Notices and their artwork. After this update the player can check for and install new releases on the console. Choose when to check in **Options**.
+
+Use [re[in]comp 1.18.0](https://github.com/veritr1x/reincomp/releases/tag/v1.18.0) or the [five-platform web builder](https://veritr1x.github.io/bunker/). On Switch, back up your folder and replace the NRO manually this time. Keep your saves and `revision/0` in place.
+
 ## 2.18.0 (2027-01-01)
 
 ### Battle Mods and Eco Mode
