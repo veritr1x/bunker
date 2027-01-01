@@ -140,7 +140,7 @@ func keepLocalSettings(dataRoot, stage string) error {
 		"calendar.json", "content.json", "summon-list.json", "summon-details.json",
 		"day-start.json", "client-days.reset", "client-days.generation", "server.id",
 		"gacha_rates.json", "roulette_rates.json", "mods.json", "battle_mods.conf",
-		"free_cam.conf", "real_time_battles.conf", "skip_startup.conf", "story_buttons.conf",
+		"free_cam.conf", "real_time_battles.conf", "real_time_camera.conf", "skip_startup.conf", "story_buttons.conf",
 		"voice_language.asked",
 		"translation-state.json", "translation-state-android.json", "translation-state-ios.json",
 	}

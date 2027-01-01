@@ -8,6 +8,9 @@
 #include "real_time_handheld.h"
 #include "../external-player.h"
 #include "../input/controller_rules.h"
+extern "C" {
+#include "../battle/battle_mods.h"
+}
 #include <atomic>
 #include <ctime>
 
@@ -15,6 +18,9 @@ extern "C" void DesktopBattleSelection(int presenter);
 
 namespace {
 using namespace bunker::battle;
+static_assert(int(CinematicCamera)==BATTLE_CAMERA_CINEMATIC && int(TacticalCamera)==BATTLE_CAMERA_TACTICAL &&
+              int(OriginalCamera)==BATTLE_CAMERA_ORIGINAL && int(CameraStyles)==BATTLE_CAMERAS,
+              "the camera styles must match battle_mods_settings.h");
 
 std::atomic<bool> initialized{false};
 std::atomic<uint64_t> activeUntil{0};
@@ -148,6 +154,7 @@ void real_time_frame() {
     }
     if (!installed) return;
     auto at=now();
+    scene.watch(battle_mods_camera(),at);
     scene.render(api,report,at);
     if (scene.state.wave) phone.sample(scene,at);
 }
@@ -170,6 +177,7 @@ int real_time_pad(int button) {
         case PAD_BTN_RB: input.change=1; break;
         case PAD_BTN_R3: input.cycle=true; break;
         case PAD_BTN_DPAD_LEFT: return PAD_BTN_X; // first skill remains available
+        case PAD_BTN_DPAD_DOWN: battle_mods_next_camera(); break;
         default: return button;
     }
     return PAD_BTN_NONE;

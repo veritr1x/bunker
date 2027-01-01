@@ -32,6 +32,9 @@
 // - One hit: opponents are held at 1 HP; the game's own damage defeats them.
 // - Zero cooldown: the player's active skills' cooldowns (which count up to
 //   their max, ready) are held at max.
+// The camera style of real-time battles is chosen here too (the popup's row, or
+// a controller button or key): it is no mod, so it is kept in its own file and
+// stays when the mods are switched off.
 // If anything is missing the game runs as it was; an exception from the game
 // stops the mods for that battle. Every finding is one log line.
 #include "battle_mods.h"
@@ -91,6 +94,9 @@ static void (*report)(const char *message);
 static void (*update_original)(void *self, Method *method);
 static void (*hud_hook)(void *presenter);
 static char settings_path[1024];
+static char camera_path[1100];
+static int camera;         // BATTLE_CAMERA_*
+static int (*real_time)(void);
 static BattleMods mods;    // the settings
 static ExternalPlayer profile;
 static BattleMods active;  // what this frame applies
@@ -444,6 +450,17 @@ void battle_mods_set(BattleMods next) {
     if (battle_mods_save(settings_path, &personal)) say("Battle mods: the settings could not be saved");
 }
 
+int battle_mods_camera(void) { return camera; }
+
+void battle_mods_next_camera(void) {
+    camera = battle_camera_next(camera);
+    if (battle_camera_save(camera_path, camera)) say("Battle mods: the camera style could not be saved");
+}
+
+void battle_mods_set_real_time(int (*running)(void)) { real_time = running; }
+
+int battle_mods_real_time(void) { return real_time && real_time(); }
+
 void battle_mods_set_hud_hook(void (*hud)(void *presenter)) { hud_hook = hud; }
 
 // Waits for IL2CPP to finish loading the game's assemblies, as bunker_button.c does
@@ -478,6 +495,9 @@ int battle_mods_init(void *(*resolve)(const char *name), void (*log)(const char 
     report = log;
     if (!path || strlen(path) >= sizeof settings_path) return -1;
     snprintf(settings_path, sizeof settings_path, "%s", path);
+    const char *slash = strrchr(settings_path, '/');
+    snprintf(camera_path, sizeof camera_path, "%.*s" BATTLE_CAMERA_FILE, slash ? (int)(slash - settings_path) + 1 : 0, settings_path);
+    camera = battle_camera_load(camera_path);
     profile = external_player(settings_path);
     mods.no_death = profile.no_death;
     mods.one_hit = profile.one_hit;
@@ -485,6 +505,7 @@ int battle_mods_init(void *(*resolve)(const char *name), void (*log)(const char 
     read_battle_preferences();
 #ifdef BUNKER_REAL_TIME
     real_time_init(resolve, log, path);
+    battle_mods_set_real_time(real_time_active);
 #endif
 #define LOAD(name) if (!(*(void **)&il2cpp.name = resolve("il2cpp_" #name))) return -1;
     LOAD(domain_get) LOAD(domain_get_assemblies) LOAD(assembly_get_image) LOAD(class_from_name) LOAD(class_get_methods)

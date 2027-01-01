@@ -43,34 +43,82 @@ int battle_mods_format(const BattleMods *mods, char *buf, size_t len) {
     return n < 0 || (size_t)n >= len ? -1 : n;
 }
 
-int battle_mods_load(const char *path, BattleMods *out) {
-    memset(out, 0, sizeof *out);
+/** The file's text, or -1 when it is missing or unreadable. */
+static int read_text(const char *path, char *text, size_t len) {
     FILE *file = path ? fopen(path, "r") : NULL;
     if (!file) return -1;
-    char text[512];
-    size_t n = fread(text, 1, sizeof text - 1, file);
+    size_t n = fread(text, 1, len - 1, file);
     int failed = ferror(file);
     fclose(file);
-    if (failed) return -1;
-    text[n] = 0;
-    battle_mods_parse(text, out);
-    return 0;
+    text[failed ? 0 : n] = 0;
+    return failed ? -1 : 0;
 }
 
-int battle_mods_save(const char *path, const BattleMods *mods) {
-    char text[128], temp[1100];
-    int n = battle_mods_format(mods, text, sizeof text);
-    // Pod Programs can save this same file using its own .tmp sibling.
-    if (!path || n < 0 || snprintf(temp, sizeof temp, "%s.game.tmp", path) >= (int)sizeof temp) return -1;
+static int write_text(const char *path, const char *text) {
+    char temp[1100];
+    // Pod Programs can save the same file using its own .tmp sibling.
+    if (!path || snprintf(temp, sizeof temp, "%s.game.tmp", path) >= (int)sizeof temp) return -1;
     FILE *file = fopen(temp, "w");
     if (!file) return -1;
-    int ok = fwrite(text, 1, (size_t)n, file) == (size_t)n;
+    size_t n = strlen(text);
+    int ok = fwrite(text, 1, n, file) == n;
     ok = (fclose(file) == 0) && ok;
     if (!ok || rename(temp, path) != 0) {
         remove(temp);
         return -1;
     }
     return 0;
+}
+
+int battle_mods_load(const char *path, BattleMods *out) {
+    char text[512];
+    memset(out, 0, sizeof *out);
+    if (read_text(path, text, sizeof text)) return -1;
+    battle_mods_parse(text, out);
+    return 0;
+}
+
+int battle_mods_save(const char *path, const BattleMods *mods) {
+    char text[128];
+    return battle_mods_format(mods, text, sizeof text) < 0 ? -1 : write_text(path, text);
+}
+
+// --- The camera of real-time battles -----------------------------------------
+
+static const char *const cameras[BATTLE_CAMERAS] = {"cinematic", "tactical", "original"};
+
+const char *battle_camera_word(int camera) {
+    return cameras[camera > 0 && camera < BATTLE_CAMERAS ? camera : BATTLE_CAMERA_CINEMATIC];
+}
+
+int battle_camera_parse(const char *text) {
+    for (const char *line = text; line && *line;) {
+        const char *next = strchr(line, '\n');
+        const char *end = next ? next : line + strlen(line);
+        const char *eq = memchr(line, '=', (size_t)(end - line));
+        if (eq) {
+            const char *ks = line, *ke = eq, *vs = eq + 1, *ve = end;
+            trim(&ks, &ke);
+            trim(&vs, &ve);
+            for (int i = 0; equals(ks, ke, "camera") && i < BATTLE_CAMERAS; i++)
+                if (equals(vs, ve, cameras[i])) return i;
+        }
+        line = next ? next + 1 : NULL;
+    }
+    return BATTLE_CAMERA_CINEMATIC;
+}
+
+int battle_camera_next(int camera) { return camera >= 0 && camera < BATTLE_CAMERAS ? (camera + 1) % BATTLE_CAMERAS : 0; }
+
+int battle_camera_load(const char *path) {
+    char text[128];
+    return read_text(path, text, sizeof text) ? BATTLE_CAMERA_CINEMATIC : battle_camera_parse(text);
+}
+
+int battle_camera_save(const char *path, int camera) {
+    char text[64];
+    snprintf(text, sizeof text, "camera=%s\n", battle_camera_word(camera));
+    return write_text(path, text);
 }
 
 int battle_mods_is_filler(int max_hp) { return max_hp == BATTLE_MODS_FILLER_HP; }

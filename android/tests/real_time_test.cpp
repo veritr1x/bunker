@@ -5,6 +5,9 @@
 #include <fstream>
 
 extern "C" void DesktopBattleSelection(int) {}
+static int camera=BATTLE_CAMERA_ORIGINAL;
+extern "C" int battle_mods_camera(void) { return camera; }
+extern "C" void battle_mods_next_camera(void) { camera=(camera+1)%BATTLE_CAMERAS; }
 
 namespace {
 using namespace bunker::battle;
@@ -113,6 +116,7 @@ void controller() {
     // Back and the normal skill bindings must survive when the toggle is off.
     assert(real_time_pad(PAD_BTN_B)==PAD_BTN_B);
     assert(real_time_pad(PAD_BTN_X)==PAD_BTN_X);
+    assert(real_time_pad(PAD_BTN_DPAD_DOWN)==PAD_BTN_DPAD_DOWN && camera==BATTLE_CAMERA_ORIGINAL);
     installed=true;
     Display display;
     display.wave=1;
@@ -126,6 +130,7 @@ void controller() {
     assert(!real_time_pad(PAD_BTN_RB) && phone.keys.pending.change==1);
     assert(!real_time_pad(PAD_BTN_R3) && phone.keys.pending.cycle);
     assert(real_time_pad(PAD_BTN_DPAD_LEFT)==PAD_BTN_X);
+    assert(!real_time_pad(PAD_BTN_DPAD_DOWN) && camera==BATTLE_CAMERA_CINEMATIC);
     assert(real_time_pad(PAD_BTN_Y)==PAD_BTN_Y);
     assert(real_time_pad(PAD_BTN_MENU)==PAD_BTN_MENU);
     display.cleared=true;
@@ -134,6 +139,34 @@ void controller() {
     present(nullptr);
     phone.clear();
     installed=false;
+}
+
+void styles() {
+    Scene s;
+    s.watch(CinematicCamera,1000);
+    assert(!s.view.note && s.rig.style==CinematicCamera); // the saved style is not news
+    s.watch(OriginalCamera,1016);
+    assert(s.view.note && std::strstr(s.view.note,"ORIGINAL") && s.rig.style==OriginalCamera);
+    s.watch(OriginalCamera,2800);
+    assert(s.view.note);
+    s.watch(OriginalCamera,2816);
+    assert(!s.view.note);
+    // The styles differ as asked: each lower view is also nearer, and a
+    // change moves the camera there in well under a second.
+    const auto &low=cameraStyle(OriginalCamera), &middle=cameraStyle(CinematicCamera), &high=cameraStyle(TacticalCamera);
+    assert(low.pitch<middle.pitch && middle.pitch<high.pitch && low.base<middle.base && middle.base<high.base);
+    assert(middle.wider>0 && !low.wider && !high.wider && &cameraStyle(99)==&middle && &cameraStyle(-1)==&middle);
+    CameraStyle now=high;
+    for (int i=0;i<60;++i) {
+        const auto next=toward(now,low,1-std::exp(-5.f/60));
+        assert(next.pitch<now.pitch && now.pitch-next.pitch<.035f);
+        now=next;
+    }
+    assert(std::abs(now.pitch-low.pitch)<.005f);
+    Lens lens;
+    assert(lens.read(55)==55);
+    lens.ours=59;
+    assert(lens.read(59)==55 && lens.read(45)==45); // a frame the game's camera left alone, then one it set
 }
 
 int one=1, zero=0, checks=0;
@@ -307,6 +340,7 @@ int main() {
     twoThumbs();
     cancellation();
     controller();
+    styles();
     waveSwitch();
     pressure();
     checkedSlots();

@@ -26,13 +26,14 @@ struct View {
     Unity u{};
     TouchLayout touchUI{};
     unsigned touched=0;
+    const char *note=nullptr;  // a few words under the controls, while they are set
     Inlay inlay;
     Object kObject{}, kCanvas{}, kText{}, kImage{}, kRect{}, kFont{};
     Object create{}, add{}, parent{}, active{}, transform{}, position{}, size{}, angles{};
     Object destroy{}, builtin{}, renderMode{}, order{}, text{}, align{}, font{}, fontSize{}, style{};
     Object colour{}, raycast{}, width{}, height{}, main{}, project{}, world{}, actorMap{}, lookup{};
     Object controller{}, accessor{}, head{}, chest{}, actorPos{};
-    Object presenters{}, find{}, loss{}, componentTr{};
+    Object presenters{}, find{}, loss{}, stretch{}, componentTr{};
     Object waveViews{}, readFace{}, tmp{}, tmpColour{}, tmpText{}, tmpSize{}, tmpFont{}, tmpAlign{}, wrapping{}, spacing{};
     size_t waveCount{};
     size_t presenterIndex = 0;
@@ -77,6 +78,7 @@ struct View {
         presenterIndex = u.offset(portrait,"_actorIndex");
         find = u.method(u.klass(engine,"Object"),"FindObjectsOfType",1);
         loss = u.method(tr,"get_lossyScale");
+        stretch = u.method(tr,"set_localScale",1);
         position = u.method(kRect,"set_anchoredPosition",1);
         size = u.method(kRect,"set_sizeDelta",1);
         angles = u.method(tr,"set_localEulerAngles",1);
@@ -122,7 +124,7 @@ struct View {
         QuickView<Piece> quick;
         Object root{}, face{}, rect{};
         Tag self{}, lock{};
-        Piece strip{}, alert{}, cue{}, combo{};
+        Piece strip{}, alert{}, cue{}, combo{}, note{}, noteText{};
         // Already loaded clips and the game's effects channel, if found.
         Object playSound{};
         uint32_t audioManager=0, chime[Chimes]{};
@@ -248,9 +250,11 @@ struct View {
     }
     void strip(bool pad,bool party) {
         const int extent=party ? 668 : 514;
-        // Keep the original speed, Auto and menu buttons clear on tablets.
-        float left=std::clamp(halfX-316.f-extent*.5f,extent*.5f-halfX+12.f,0.f);
-        v.strip=motif(v.rect,left,halfY-33,extent,50,Inlay::Strip);
+        // Clear of the game's own MODS, speed, Auto and menu buttons. A screen
+        // too narrow for that gets a smaller strip.
+        const float k=std::min(1.f,(2*halfX-430.f)/extent);
+        v.strip=motif(v.rect,std::min(0.f,halfX-418.f-extent*k*.5f),halfY-8-25*k,extent,50,Inlay::Strip);
+        if (k<1) u.set(stretch,v.strip.rect,Vec3{k,k,k});
         auto root=v.strip.rect;
         for (int x : {136,255,373,494}) if (x<extent-24) {
             float at=float(x-extent/2);
@@ -280,7 +284,7 @@ struct View {
         component(v.root,u.klass("UnityEngine.UI","GraphicRaycaster"));
         float y=halfY-33.f-std::max(0.f,(h-safe.y-safe.h)/scale);
         if (!safe.h) y=halfY-33.f;
-        v.strip=motif(v.rect,std::min(0.f,halfX-520.f),y,386,48,Inlay::Strip);
+        v.strip=motif(v.rect,std::min(0.f,halfX-611.f),y,386,48,Inlay::Strip);
         auto root=v.strip.rect;
         piece(root,-93,0,160,26,paper,"DRAG TO MOVE",16);
         motif(root,0,0,14,14,Inlay::Me);
@@ -343,6 +347,9 @@ struct View {
         show(v.portrait,false);
         if (touch) touchStrip(w,h,party);
         else strip(pad,party);
+        v.note=motif(v.strip.rect,0,-45,204,26,Inlay::Label);
+        v.noteText=piece(v.note.rect,0,.5f,204,26,paper," ",14);
+        show(v.note,false);
         if (!u.failed && u.report) u.report(v.gameFont ? "Real-time battles: wave HUD font" : "Real-time battles: default HUD font");
         return !u.failed;
     }
@@ -543,6 +550,8 @@ struct View {
             enemy.at.y=above<halfY-79 ? above : me.at.y-60;
         }
         marker(v.self,me,d.health,true);
+        show(v.note,note!=nullptr);
+        if (note) write(v.noteText,note);
         show(v.alert,me.valid && warning);
         if (v.alert.on) {
             const bool success=d.evadeLeft || d.guarded || d.dashLeft || d.assist;

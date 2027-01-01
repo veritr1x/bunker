@@ -11,6 +11,9 @@
 // An absent disabled flag keeps the button and existing preferences working on upgrade.
 typedef struct { int no_death, one_hit, zero_cooldown, disabled; } BattleMods;
 
+// How a real-time battle is watched (the styles themselves are native/real_time/real_time_camera.h's).
+enum { BATTLE_CAMERA_CINEMATIC, BATTLE_CAMERA_TACTICAL, BATTLE_CAMERA_ORIGINAL, BATTLE_CAMERAS };
+
 // No death raises the player's max and current HP to this; far below
 // INT32_MAX, so the game's arithmetic cannot overflow.
 #define BATTLE_MODS_HUGE_HP 1000000000
@@ -26,6 +29,18 @@ int battle_mods_format(const BattleMods *mods, char *buf, size_t len);
 int battle_mods_load(const char *path, BattleMods *out);
 /** Written to path.tmp and renamed over path, so a cut write leaves the old file; 0 or -1. */
 int battle_mods_save(const char *path, const BattleMods *mods);
+
+// The camera style has its own file: Pod Programs writes the settings file whole, with the keys it knows.
+#define BATTLE_CAMERA_FILE "real_time_camera.conf"
+/** The camera=cinematic|tactical|original line; Cinematic when there is none or its value is another. */
+int battle_camera_parse(const char *text);
+/** The word a style is saved as. */
+const char *battle_camera_word(int camera);
+/** The style after this one: Original, Cinematic, Tactical, round and round. */
+int battle_camera_next(int camera);
+int battle_camera_load(const char *path);
+/** As battle_mods_save. */
+int battle_camera_save(const char *path, int camera);
 
 int battle_mods_is_filler(int max_hp);
 /** The player's max HP: huge while No death is on, else the character's own. */

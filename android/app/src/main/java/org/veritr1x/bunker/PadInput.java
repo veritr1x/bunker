@@ -354,6 +354,7 @@ final class PadInput implements InputManager.InputDeviceListener, Choreographer.
                 if (bit(pressed, BTN_DPAD_UP)) command(BTN_DPAD_UP);
                 if (bit(pressed, BTN_DPAD_RIGHT)) command(BTN_DPAD_RIGHT);
                 if (bit(pressed, BTN_DPAD_LEFT) && state[7] != 0) command(BTN_DPAD_LEFT);
+                if (bit(pressed, DOWN) && state[7] != 0) command(DOWN);
             }
         }
         if (bit(pressed, BTN_A) && (forwarded & OWN_A) == 0) {

@@ -19,6 +19,8 @@
 //   OFF (one shown at a time); tapping it flips the mod. A row tap flips the mod
 //   (battle_mods_set: applied from the next frame and saved). The button
 //   shows in every battle: the Arena, quests and the story.
+// - A real-time battle has one more row, Camera Style: its button names the
+//   style and a tap goes on to the next.
 // - The battle pauses while the popup is open (BattleGame._paused) and goes
 //   on when it closes.
 // The copies are made as bunker_button.c makes its own (Instantiate(Object)
@@ -147,9 +149,11 @@ static void *action_for(void (*fn)(void *target, Method *m), void *target) {
 // --- Text ----------------------------------------------------------------------
 
 // The rows' labels are in the rows' order, from T_NO_DEATH.
-enum { T_MODS, T_TITLE, T_NO_DEATH, T_ONE_HIT, T_ZERO_COOLDOWN, T_ON, T_OFF, T_CLOSE };
-static const char *const kEnglish[] = {"MODS", "BATTLE MODS", "No Death", "One Hit", "Zero Cooldown", "ON", "OFF", "CLOSE"};
-static const char *const kJapanese[] = {"改造", "バトル改造", "不死", "一撃", "クールタイムなし", "ON", "OFF", "閉じる"};
+enum { T_MODS, T_TITLE, T_NO_DEATH, T_ONE_HIT, T_ZERO_COOLDOWN, T_CAMERA, T_ON, T_OFF, T_CLOSE, T_CAMERAS };
+static const char *const kEnglish[] = {"MODS", "BATTLE MODS", "No Death", "One Hit", "Zero Cooldown", "Camera Style", "ON", "OFF", "CLOSE",
+                                       "CINEMATIC", "TACTICAL", "ORIGINAL"};  // BATTLE_CAMERA_* order
+static const char *const kJapanese[] = {"改造", "バトル改造", "不死", "一撃", "クールタイムなし", "カメラ", "ON", "OFF", "閉じる",
+                                        "シネマ", "俯瞰", "オリジナル"};
 
 static const char *text(int id) {
 #if defined(__ANDROID__) || defined(BUNKER_GAME_REGION)
@@ -164,7 +168,8 @@ static const char *text(int id) {
 static BattleModsPopup popup;  // its life: battle_mods_settings.c, host-tested
 static uint32_t dialog;         // GC handle on the dressed MessageDialogPresenter
 #define ROWS 3  // No Death, One Hit, Zero Cooldown
-static void *rows_on[ROWS], *rows_off[ROWS];  // each row's ON and OFF buttons (one shown; either is its tap target)
+static int camera_row;          // the popup has the Camera Style row: it was opened in a real-time battle
+static void *rows_on[ROWS + 1], *rows_off[ROWS];  // each row's ON and OFF buttons (one shown; either is its tap target)
 static uint32_t paused;         // GC handle on the BattleContext whose game the popup paused
 static uint8_t paused_before;   // BattleGame._paused as it was, given back on release
 
@@ -172,8 +177,12 @@ static int *mod_of(BattleMods *mods, int row) {
     return row == 0 ? &mods->no_death : row == 1 ? &mods->one_hit : &mods->zero_cooldown;
 }
 
-/** Shows the row's ON or OFF button, as its mod is. */
+/** Shows the row's ON or OFF button, as its mod is; Camera Style's one button names the style. */
 static void label_row(int row) {
+    if (row == ROWS) {
+        set_text(first_component(rows_on[ROWS], k_text), text(T_CAMERAS + battle_mods_camera()));
+        return;
+    }
     BattleMods mods = battle_mods_get();
     uint8_t on = (uint8_t)(*mod_of(&mods, row) != 0), off = (uint8_t)!on;
     if (rows_on[row]) call(m_set_active, rows_on[row], (void *[]){&on});
@@ -182,6 +191,11 @@ static void label_row(int row) {
 
 static void row_tap(void *target, Method *m) {
     (void)m;
+    if (target && rows_on[ROWS] == target) {
+        battle_mods_next_camera();
+        label_row(ROWS);
+        return;
+    }
     for (int row = 0; row < ROWS; row++) {
         if (rows_on[row] != target && rows_off[row] != target) continue;
         BattleMods mods = battle_mods_get();
@@ -275,9 +289,10 @@ static int dress_dialog(void *presenter) {
     void *size = call(m_size, call(m_component_tr, ok, NULL), NULL);
     float height = size ? FIELD(size, 20, float) : 0;  // Vector2 boxed: x at 16, y at 20
     if (height <= 0) height = 80;
-    // The rows are one and a half button heights apart.
-    for (int row = 0; row < ROWS && !failed; row++) {
-        float y = ((ROWS - 1) * 0.5f - row) * height * 1.5f, margin = height * 0.75f;
+    // The rows are one and a half button heights apart, a little less when there are four.
+    const int rows = ROWS + camera_row;
+    for (int row = 0; row < rows && !failed; row++) {
+        float y = ((rows - 1) * 0.5f - row) * height * (camera_row ? 1.2f : 1.5f), margin = height * 0.75f;
         void *label = NULL;
         void *label_tr = copy_into(message_object, content, "battle_mods_label", &label);
         if (!label_tr) return 0;
@@ -290,6 +305,13 @@ static int dress_dialog(void *presenter) {
             set_text(label_text, text(T_NO_DEATH + row));
         }
         void *on_tr = copy_into(ok_object, content, "battle_mods_on", &rows_on[row]);
+        if (row == ROWS) {
+            if (!on_tr) return 0;
+            put(on_tr, 1, -margin, y, 0, 0);
+            if (!tappable(rows_on[row])) return 0;
+            label_row(row);
+            break;
+        }
         // The OFF look is the dialog's cancel button; OK's again if this dialog has none.
         void *off_tr = copy_into(cancel_object ? cancel_object : ok_object, content, "battle_mods_off", &rows_off[row]);
         if (!on_tr || !off_tr) return 0;
@@ -308,6 +330,7 @@ static int dress_dialog(void *presenter) {
 static void open_popup(void *target, Method *m) {
     (void)target, (void)m;
     if (popup.state != BATTLE_MODS_POPUP_CLOSED || !battle_mods_available()) return;
+    camera_row = battle_mods_real_time();
     void *dialogs = call(m_dialogs, NULL, NULL);
     if (!dialogs) return;
     int size = 1;  // DialogSize.Medium

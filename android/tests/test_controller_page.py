@@ -377,3 +377,18 @@ def test_a_layout_saved_before_the_pause_keeps_all_its_keys(tmp_path, saved, key
     for name, value in saved.items():
         assert changes[f"bind.0.{slot(name)}"] == slot(value)
     assert changes.get(f"bind.0.{slot('P')}", slot("P")) == slot(key)
+
+
+@pytest.mark.parametrize("platform", ["windows", "linux", "android", "ios"])
+def test_a_layout_saved_before_the_camera_styles_keeps_all_its_inputs(tmp_path, platform):
+    conf = tmp_path / "controller.conf"
+    pads, scope = input_bindings.PADS.index, input_bindings.SCREENS.index("realtime")
+    camera = [row for row in input_bindings.layout(platform)["rows"]["realtime"] if row[0] == "cameraStyle"]
+    assert camera == [["cameraStyle", pads("dpad_down"), slot("C")]]
+    # Attack was on D-pad down and dodge on C: the camera gets the two inputs they left.
+    saved = {pads("x"): pads("dpad_down"), slot("K"): slot("C")}
+    conf.write_text("".join(f"bind.{scope}.{a}={b}\n" for a, b in saved.items()))
+    expected = saved | {pads("dpad_down"): pads("x"), slot("C"): slot("K")}
+    assert input_bindings.read(conf, platform) == {f"bind.{scope}.{a}": b for a, b in expected.items()}
+    conf.write_text("")
+    assert input_bindings.read(conf, platform) == {}

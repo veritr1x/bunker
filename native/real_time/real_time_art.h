@@ -82,7 +82,7 @@ struct Inlay {
     }
 
     struct Tile { Motif shape{}; int w=0,h=0; uint32_t handle=0; };
-    std::array<Tile,16> cache{};
+    std::array<Tile,20> cache{};
     Object kRaw{}, kTexture{}, kPixel{}, create{}, setPixels{}, apply{}, setTexture{};
     Object (*array)(Object,uintptr_t){};
     void init(Unity &u,Resolve api) {

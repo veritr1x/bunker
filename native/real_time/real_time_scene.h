@@ -14,10 +14,20 @@ struct Scene {
     Display state;
     uint64_t received = 0, lateAt = 0;
     bool touch = false;
+    int camera = -1;
+    uint64_t noteUntil = 0;
 
     void update(const Display *data,uint64_t now) {
         state=data ? *data : Display{};
         received=now;
+    }
+
+    // The player's camera style, each frame. A new one is named on screen.
+    void watch(int style,uint64_t now) {
+        if (style!=camera && camera>=0) noteUntil=now+1800;
+        camera=rig.style=style;
+        static const char *const names[CameraStyles]{"CAMERA   CINEMATIC","CAMERA   TACTICAL","CAMERA   ORIGINAL"};
+        view.note=now<noteUntil ? names[style>=0 && style<CameraStyles ? style : CinematicCamera] : nullptr;
     }
 
     bool active(uint64_t now) const {

@@ -55,6 +55,7 @@ ACTIONS = {
         *SKILLS[1:],
         *BATTLE,
         ("confirm", 13, "Enter"),
+        ("cameraStyle", 15, "C"),
         *MOVE,
     ),
     "camera": (("turn", 1, "F7"), ("fixed", 2, "F8"), ("ascend", 7, "E"), ("descend", 6, "Q"), ("faster", 13, "Shift"), *MOVE),
@@ -129,8 +130,23 @@ def validate(changes, platform):
     return result
 
 
+def make_room(changes, scope, code):
+    """Give an action newer than the saved layout the first input left over when its own already does something else."""
+    name = f"bind.{scope}.{code}"
+    if name in changes:
+        return
+    slot = code
+    while taken := next((n for n, value in changes.items() if n.startswith(f"bind.{scope}.") and value == slot), None):
+        slot = int(taken.rsplit(".", 1)[1])
+    if slot != code:
+        changes[name] = slot
+
+
 def carry_over(changes, platform):
-    """Keep what was saved on a computer while Enter was the field's key for Use."""
+    """Keep what was saved before an action was added or its default key changed."""
+    for code in (PADS.index("dpad_down"), KEYS["C"] + 32):  # before real-time battles had camera styles
+        make_room(changes, SCREENS.index("realtime"), code)
+    # On a computer Enter was the field's key for Use.
     enter, use = f"bind.0.{KEYS['Enter'] + 32}", KEYS[default_key(platform, "field", "use", "Enter")] + 32
     if enter == f"bind.0.{use}":
         return
@@ -138,14 +154,7 @@ def carry_over(changes, platform):
         changes.setdefault(f"bind.0.{use}", changes.pop(enter))
     elif use in [value for name, value in changes.items() if name.startswith("bind.0.")]:
         changes.setdefault(f"bind.0.{use}", KEYS["Enter"] + 32)  # E already does something else
-    # A layout from before the story could be paused: its key goes to the first one left over when P does something else.
-    pause = f"bind.0.{KEYS['P'] + 32}"
-    if pause not in changes:
-        slot = KEYS["P"] + 32
-        while taken := next((name for name, value in changes.items() if name.startswith("bind.0.") and value == slot), None):
-            slot = int(taken.rsplit(".", 1)[1])
-        if slot != KEYS["P"] + 32:
-            changes[pause] = slot
+    make_room(changes, SCREENS.index("field"), KEYS["P"] + 32)  # before the story could be paused
 
 
 def read(path, platform):

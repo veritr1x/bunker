@@ -29,7 +29,7 @@ static CGPoint Directions(unsigned mask, int up, int left, int down, int right) 
     return CGPointMake(!!(mask & MB_BIT(right)) - !!(mask & MB_BIT(left)),
                        !!(mask & MB_BIT(down)) - !!(mask & MB_BIT(up)));
 }
-enum { Launcher = 22, DPadDown = 15 };
+enum { Launcher = 22, DPadDown = PAD_BTN_DPAD_DOWN };
 #include <math.h>
 
 UIWindow *LTPadWindow(void);
@@ -131,7 +131,7 @@ static NSString *gSettingsPath;
     PadSettings _settings;
     PadState _state;
     int _armed[2];
-    BOOL _padUp, _padRight, _padLeft, _parked, _walkHeld, _touching, _confirming;
+    BOOL _padUp, _padRight, _padLeft, _padDown, _parked, _walkHeld, _touching, _confirming;
     CGPoint _touchpad, _mark;
     BOOL _marked;
     CFTimeInterval _aimedAt, _settingsCheckedAt, _clock;
@@ -180,7 +180,7 @@ static NSString *gSettingsPath;
     if (_move) { [self touch:_move phase:UITouchPhaseCancelled at:_move.point]; _move = nil; }
     if (_press) { [self touch:_press phase:UITouchPhaseCancelled at:_press.point]; _press = nil; }
     _uiPress = nil; [_cursor removeFromSuperview]; _lastFrame = 0;
-    _padUp = _padRight = _padLeft = _parked = _touching = _marked = NO; _armed[0] = _armed[1] = 1;
+    _padUp = _padRight = _padLeft = _padDown = _parked = _touching = _marked = NO; _armed[0] = _armed[1] = 1;
     [self walk:NO];
     bunker_pad_request(BUNKER_PAD_CLEAR);
 }
@@ -428,14 +428,15 @@ static NSString *gSettingsPath;
                          : Axis(p.dpad, 0);
     if (game && (gNativeForwarded & 0xF)) stick = CGPointZero;  // the D-pad moves the native focus
     if (battle) {
-        // Auto (up), speed (right), and the first skill in real-time battles (left).
-        BOOL up = stick.y < -.5, right = stick.x > .5, left = stick.x < -.5;
+        // Auto (up), speed (right), and in real-time battles the first skill (left) and the camera style (down).
+        BOOL up = stick.y < -.5, right = stick.x > .5, left = stick.x < -.5, down = stick.y > .5;
         if (up && !_padUp) bunker_pad_request(mb_request(&_bindings, PAD_BTN_DPAD_UP));
         if (right && !_padRight) bunker_pad_request(mb_request(&_bindings, PAD_BTN_DPAD_RIGHT));
         if (left && !_padLeft) bunker_pad_request(mb_request(&_bindings, PAD_BTN_DPAD_LEFT));
-        _padUp = up; _padRight = right; _padLeft = left;
+        if (down && !_padDown) bunker_pad_request(mb_request(&_bindings, PAD_BTN_DPAD_DOWN));
+        _padUp = up; _padRight = right; _padLeft = left; _padDown = down;
         stick = CGPointZero;
-    } else _padUp = _padRight = _padLeft = NO;
+    } else _padUp = _padRight = _padLeft = _padDown = NO;
     if (game && (keys.x || keys.y)) stick = keys;
     if (!stick.x && !stick.y && !(game && (gNativeOwned & 0x10000)))
         stick = Axis(p.leftThumbstick, MIN(.9, .24 * _settings.dead_zone));

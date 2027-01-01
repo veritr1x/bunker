@@ -105,6 +105,8 @@ static NSString *check(void) {
     CHECK(presses[PAD_BTN_DPAD_UP] == 1 && presses[PAD_BTN_DPAD_RIGHT] == 0 && game.began == began);
     [p.dpad setValueForXAxis:1 yAxis:0]; frame(2.85); [p.dpad setValueForXAxis:0 yAxis:0]; frame(2.9);
     CHECK(presses[PAD_BTN_DPAD_RIGHT] == 1 && game.began == began);
+    [p.dpad setValueForXAxis:0 yAxis:-1]; frame(2.91); frame(2.92); [p.dpad setValueForXAxis:0 yAxis:0]; frame(2.93);
+    CHECK(presses[PAD_BTN_DPAD_DOWN] == 1 && presses[PAD_BTN_DPAD_LEFT] == 0 && game.began == began);
     // The ring is parked on the selected character while nothing aims it.
     gameState.park = 1; gameState.park_x = .25f; gameState.park_y = .75f; frame(2.95);
     CHECK(fabs([bridge ringCentre].x - game.bounds.size.width*.25) < 1 && fabs([bridge ringCentre].y - game.bounds.size.height*.25) < 1);

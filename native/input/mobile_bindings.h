@@ -98,7 +98,7 @@ static inline unsigned mb_sample(MobileBindings *m,int scope,unsigned held,uint6
             if (mb_key(m,304)) out|=MB_BIT(MB_WALK);
         } else {
             if (mb_key(m,280)) out|=MB_BIT(PAD_BTN_DPAD_UP);
-            if (mb_key(m,281)) out|=MB_BIT(15);
+            if (mb_key(m,281)) out|=MB_BIT(PAD_BTN_DPAD_DOWN);
         }
     } else {
         if (mb_key(m,'1')) out|=MB_BIT(scope==CB_REALTIME?PAD_BTN_DPAD_LEFT:PAD_BTN_X);
@@ -111,6 +111,7 @@ static inline unsigned mb_sample(MobileBindings *m,int scope,unsigned held,uint6
         if (scope==CB_REALTIME) {
             if (mb_key(m,'j')) out|=MB_BIT(PAD_BTN_X);
             if (mb_key(m,'k')) out|=MB_BIT(PAD_BTN_B);
+            if (mb_key(m,'c')) out|=MB_BIT(PAD_BTN_DPAD_DOWN);
         }
     }
 #if defined(BUNKER_REAL_TIME) && (defined(__ANDROID__) || defined(__APPLE__))

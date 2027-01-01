@@ -11,6 +11,14 @@ int battle_mods_init(void *(*resolve)(const char *name), void (*log)(const char 
 BattleMods battle_mods_get(void);
 /** Applies from the next frame and saves the settings file. Main thread. */
 void battle_mods_set(BattleMods mods);
+/** How real-time battles are watched: BATTLE_CAMERA_* (battle_mods_settings.h). */
+int battle_mods_camera(void);
+/** Goes on to the next style, from the next frame, and saves it beside the settings file. Main thread. */
+void battle_mods_next_camera(void);
+/** Gives the popup the way to ask whether a real-time battle is running: its Camera Style row is theirs alone. */
+void battle_mods_set_real_time(int (*running)(void));
+/** 1 while a real-time battle runs. */
+int battle_mods_real_time(void);
 /** The live battle's BattleContext (held by the engine), or NULL. */
 void *battle_mods_context(void);
 /** 1 while an Arena battle runs and the mods can reach it. */

@@ -201,6 +201,10 @@ latest. Movie subtitles are not included.
   On desktop, use **WASD**, **J**, **K**, **T** and **Q / E** respectively.
   A controller uses the left stick, **X / Square**, **B / Circle**, right stick
   click and the shoulder buttons. Party skills keep their usual controls.
+  The camera has three styles. **Cinematic**, the default, follows from behind your fighter
+  with a wide view, **Tactical** looks down on the whole arena and **Original** stays low and
+  close, like the turn-based battles. Tap **MODS** and then **Camera Style**, or press **D-pad down**
+  or **C**. Your choice is kept for the next battles.
   On Android, iPhone and iPad, each enemy opens with a plain attack and then mixes
   in **QUICK** ones, which warn for less time, and **HEAVY** ones, which warn for
   longer. Your target attacks more often than the enemies beside it, and later
@@ -215,7 +219,7 @@ latest. Movie subtitles are not included.
   apply in the next battle. The button starts on and the three effects start off.
   **No Death** keeps your party alive, **One Hit** defeats an opponent with any hit and
   **Zero Cooldown** keeps your skills ready. Tap **MODS** during a battle to pause it and
-  change the same options immediately. Turn off **No Death** for fights you need to lose.
+  change the same options immediately. In a real-time battle it also has the **Camera Style**. Turn off **No Death** for fights you need to lose.
 - **Free camera** works in the story's 3D scenes and the 3D Viewer. Enable it under
   **Mods › Camera**, then tap **CAM**, press both sticks or press **F6** on desktop.
   Drag on the left to move and on the right to look. On a controller, the left stick
@@ -351,7 +355,7 @@ Y / Triangle keeps a fixed angle. Press both sticks to detach, then again to swi
 | Button (Xbox / PlayStation) | Field | Battle | Menus |
 | --- | --- | --- | --- |
 | Left stick | Move | Move | Scroll the list under the cursor |
-| D-pad | Move; on a question, choose the answer | Up: Auto. Right: double speed | Move the focus between the screen’s buttons |
+| D-pad | Move; on a question, choose the answer | Up: Auto. Right: double speed. Down, in a real-time battle: next camera style | Move the focus between the screen’s buttons |
 | Right stick | Move the cursor | Move the cursor | Move the cursor |
 | A / Cross | Tap at the cursor, or hold and drag. With the cursor at rest: OK on a dialog, Yes on a question, or examine, enter or talk | Tap. With the cursor at rest: OK on a dialog | Same as in a battle |
 | B / Circle | Go back; closes a dialog or an item’s pop-up | Same | Same |

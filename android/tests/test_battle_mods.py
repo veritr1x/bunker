@@ -88,6 +88,33 @@ class TestSettings:
 
 
 @pytest.mark.skipif(not (shutil.which("cc")), reason="needs a C compiler")
+class TestCamera:
+    """The camera style of real-time battles, in a file of its own."""
+
+    def test_parse(self):
+        check_calls(
+            {
+                'battle_camera_parse("camera=original\\n")': 2,
+                'battle_camera_parse("# x\\n camera = tactical \\r\\n")': 1,
+                'battle_camera_parse("camera=cinematic")': 0,
+                'battle_camera_parse("camera=sideways\\n")': 0,
+                'battle_camera_parse("")': 0,
+                'battle_camera_load("missing.conf")': 0,
+            }
+        )
+
+    def test_every_style_in_turn_and_saved(self):
+        out, saved = run(
+            "int c = BATTLE_CAMERA_ORIGINAL;"
+            'for (int i = 0; i < 3; i++) { c = battle_camera_next(c); int w = battle_camera_save("cam.conf", c);'
+            'printf("%d%s%d ", w, battle_camera_word(c), battle_camera_load("cam.conf")); }'
+            'printf("%d", battle_camera_next(-4) + battle_camera_next(7));'
+        )
+        assert out == "0cinematic0 0tactical1 0original2 0"
+        assert saved == {"cam.conf": "camera=original\n"}
+
+
+@pytest.mark.skipif(not (shutil.which("cc")), reason="needs a C compiler")
 class TestRules:
     def test_hp_rules(self):
         check_calls(
