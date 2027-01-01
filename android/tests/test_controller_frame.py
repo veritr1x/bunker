@@ -221,6 +221,37 @@ class TestFrame:
         )
         assert out == ["3"]
 
+    def test_open_page_of_bunkers_own_takes_back_and_scrolling(self):
+        # The story's log: the host sees a menu whose Back is the page's, and nothing of it reaches the game.
+        out = run(
+            r"""
+            static const PadPage log = {count_frame, page_open_now, page_back, page_scroll};
+            PadState state;
+            bunker_pad_page(&log);
+            bunker_pad_prepare(resolve);
+            bunker_pad_request(PAD_BTN_B); bunker_pad_scroll(.5f, .5f, 0, .25f);
+            bunker_pad_frame(NULL, 0); bunker_pad_state(&state);
+            printf("%d%d%d ", state.screen == PAD_SCREEN_MENUS, state.popover, backs);
+            opened = 1;
+            bunker_pad_frame(NULL, 0); bunker_pad_state(&state);
+            printf("%d%d%d ", state.screen == PAD_SCREEN_MENUS, state.popover, state.confirm);
+            lookups = 0;
+            bunker_pad_request(PAD_BTN_A); bunker_pad_request(PAD_BTN_B); bunker_pad_request(PAD_BTN_B | BUNKER_PAD_HOST_BACK);
+            bunker_pad_scroll(.5f, .5f, 0, .25f);
+            bunker_pad_frame(NULL, 0);
+            printf("%d %.2f %u %d ", backs, scrolled, bunker_pad_host_backs(), lookups);
+            bunker_pad_request(PAD_BTN_B);
+            bunker_pad_frame(NULL, 1);
+            printf("%d %d", backs, frames);""",
+            HARNESS.replace(
+                "int main(void)",
+                "static int frames, opened, backs;\nstatic float scrolled;\nstatic void count_frame(void) { ++frames; }\n"
+                "static int page_open_now(void) { return opened; }\nstatic void page_back(void) { ++backs; }\n"
+                "static void page_scroll(float down) { scrolled += down; }\nint main(void)",
+            ),
+        )
+        assert out == ["000", "110", "2", "0.25", "3", "0", "2", "4"]
+
     def test_watching_the_screen_never_searches_it_all_in_one_frame(self):
         # Each search walks every object in the scene, so a steady watch spreads them out.
         peak, total = map(

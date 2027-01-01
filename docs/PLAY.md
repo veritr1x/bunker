@@ -122,7 +122,7 @@ depend on your score, and fixed-party story fights keep their original difficult
   Under **Interface**, turn on **Hide limited-time sale notifications** to hide countdown
   banners for packs, shops and summons. Mission alerts still appear and the offers stay available.
   You can also hide the mission and gift counts or Mama’s roulette button.
-  On Windows and Linux you can hide the story’s pause button and its **LOG** button as well. These two change at once.
+  **Show the story’s pause button** adds one beside [LOG](#reading-recent-dialogue-again), and you can hide LOG there. These two change at once.
   Hiding counts leaves your rewards in Missions and Gift Box for you to claim. Gifts can still expire.
   Other startup and interface changes take effect on the next launch.
   "Comfort" turns on the Comfort Mod's set and "Everything" turns on the gameplay mods
@@ -168,6 +168,20 @@ default. **This run** uses the date that particular edition opened. The
 same choice controls the year and month filters and the UTC dates shown
 in **Results**. **Rerun** marks entries linked to an earlier release.
 When there's no known link, both choices use the same date.
+
+## Reading recent dialogue again
+
+Press **LOG** beside the game's SKIP or AUTO button to read the latest lines with their speakers, the
+newest at the bottom. Swipe to scroll, or use the left stick or D-pad. The X, Back or B closes it. The story stays
+paused while it is open.
+
+In a story scene, tap near the top right corner to see SKIP and LOG. In the Cage, LOG comes and goes with
+AUTO. Lines from a talk without AUTO are in the log afterwards.
+
+While the story is paused, the buttons fade after a moment. Tap anywhere to bring them back.
+
+Lines appear in the game's language and stay in the log after a restart. It shows up to 120 of the
+latest. Movie subtitles are not included.
 
 ## Battles and camera
 

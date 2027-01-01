@@ -100,6 +100,7 @@
 #include "ui/map_live.h"
 #include "battle/battle_mods.h"
 #include "camera/free_cam.h"
+#include "ui/story_touch.h"
 #include "voice_language.h"
 #include "camera/camera_edge.h"
 #include "ui/menu_fixes.h"
@@ -553,6 +554,14 @@ static const char *apply(int fps, int size, int idle, int heat, int effects_off,
     }
     if (bunker_button_init(game_symbol, bunker_log, open_bunker))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Bunker button: the game's IL2CPP API is missing; no button in the top row");
+    // The story's log and pause (story_touch.c): their files sit beside the saves.
+    if (battle_mods_path[0]) {
+        char folder[1024];
+        const char *slash = strrchr(battle_mods_path, '/');
+        snprintf(folder, sizeof folder, "%.*s", slash ? (int)(slash - battle_mods_path) : 0, battle_mods_path);
+        if (story_touch_init(game_symbol, bunker_log, folder))
+            __android_log_print(ANDROID_LOG_WARN, "Bunker", "Story log: the game's IL2CPP API is missing; no log or pause in the story");
+    }
     if (battle_mods_path[0] && battle_mods_init(game_symbol, bunker_log, battle_mods_path))
         __android_log_print(ANDROID_LOG_WARN, "Bunker", "Battle mods: the game's IL2CPP API is missing; no battle mods");
     else if (battle_mods_path[0] && battle_mods_ui_init(game_symbol, bunker_log))

@@ -14,6 +14,9 @@ void story_pause_read(int open);
 /** 1 while the game is paused by this. */
 int story_pause_held(void);
 
+/** 1 in a battle. Only once the game has shown a scene. */
+int story_pause_battle(void);
+
 /** Once a frame, on Unity's thread. story: the game shows its story or the field, not a battle or a menu. */
 void story_pause_frame(int story);
 

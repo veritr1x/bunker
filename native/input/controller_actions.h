@@ -31,6 +31,16 @@ typedef struct { int screen, park, walking; float park_x, park_y; int confirm, p
 void bunker_pad_state(PadState *out);
 // Runs work at the start of every frame of the game, in every scene, on Unity's main thread.
 void bunker_pad_each_frame(void (*work)(void));
+// A page of Bunker's own over the game (the story's log, story_touch.c), all on Unity's thread. frame runs every frame,
+// after the work above. While open says so the host sees a menu whose Back belongs to the page, the page gets B and
+// the scrolling (as shares of what shows, down positive), and the game gets no press.
+typedef struct {
+    void (*frame)(void);
+    int (*open)(void);
+    void (*back)(void);
+    void (*scroll)(float down);
+} PadPage;
+void bunker_pad_page(const PadPage *page);
 void bunker_pad_prepare(void *(*resolve)(const char *));
 // Mods > Startup. Read the setting before Unity starts. The iOS display
 // ticker can drive the first frames before EventSystem.Update is installed.

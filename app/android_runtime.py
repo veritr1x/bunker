@@ -724,6 +724,7 @@ def start(data_root, asset_root, tools_root, reporter, lunar=""):
         android_lunar.refresh()  # the pages show the save as the server has it now
     # The game on this phone flies its camera (free_cam.c): Pod Programs > Mods offers the switch.
     app.state.free_camera = True
+    app.state.story_buttons = True
     app.state.real_time_battles = "touch"
     from bunker_http.serve import serve_in_thread  # noqa: PLC0415 - server helper loaded after create_app imports the HTTP core
 

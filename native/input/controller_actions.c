@@ -67,6 +67,9 @@ static atomic_int scroll_right, scroll_down;
 static atomic_uint_fast64_t scroll_at;
 // The host's Backs handled: twice their number, plus one when the last closed the pop-up over an item.
 static atomic_uint host_backs;
+// A page of Bunker's own is open over the game (bunker_pad_page).
+static const PadPage *page;
+static atomic_int page_open;
 // Game thread only.
 static struct {
     int screen, selected, walking, target, walk_applied, walk_level, confirm, popover, direct, park;
@@ -106,6 +109,10 @@ void bunker_pad_state(PadState *out) {
     out->screen = (int)(bits & 3); out->park = (int)(bits >> 2 & 1); out->walking = (int)(bits >> 3 & 1);
     out->confirm = (int)(bits >> 4 & 1); out->popover = (int)(bits >> 5 & 1);
     memcpy(&out->park_x, &x, sizeof x); memcpy(&out->park_y, &y, sizeof y);
+    if (!atomic_load(&page_open)) return;
+    out->screen = PAD_SCREEN_MENUS;
+    out->popover = 1;  // Back is the page's
+    out->park = out->walking = out->confirm = 0;
 }
 #ifdef __ANDROID__
 JNIEXPORT void JNICALL Java_org_veritr1x_bunker_PadInput_gameButton(JNIEnv *env, jclass cls, jint button) {
@@ -1196,8 +1203,20 @@ static int typing(void *system) {
 }
 static void (*each_frame)(void);
 void bunker_pad_each_frame(void (*work)(void)) { each_frame = work; }
+void bunker_pad_page(const PadPage *shown) { page = shown; }
+/** What was pressed while the page is open: its Back. The rest is for nobody. */
+static void page_presses(unsigned at, unsigned end, uint64_t time, int down) {
+    for (; at != end; ++at) {
+        uint64_t entry = atomic_load(&queue[at % QUEUE]);
+        int stale = (entry >> 8) <= time && time - (entry >> 8) > 500;
+        if (!stale && (entry & 0x3F) == PAD_BTN_B) page->back();
+        if (entry & BUNKER_PAD_HOST_BACK) atomic_store(&host_backs, ((atomic_load(&host_backs) >> 1) + 1) << 1 | 1);
+    }
+    if (down) page->scroll((float)down / 1000);
+}
 static void frame(void *self, int covered) {
     if (each_frame) each_frame();
+    if (page) page->frame();
 #ifndef __APPLE__
     bunker_startup_frame();
 #endif
@@ -1215,15 +1234,18 @@ static void frame(void *self, int covered) {
     }
     apply_walk(atomic_load(&walk_held) && now.walking);
     unsigned end = atomic_load(&written), at = atomic_load(&taken);
-    // Something lies over the game (the host says so): what was pressed is not for the game.
+    // Something lies over the game (the host says so, or a page of Bunker's own): what was pressed is not for the game.
     int right = atomic_exchange(&scroll_right, 0), down = atomic_exchange(&scroll_down, 0), scrolled = right || down;
-    if (covered) {
+    int paged = page && page->open();
+    atomic_store(&page_open, paged);
+    if (end - at > QUEUE) at = end - QUEUE;
+    if (paged && !covered) page_presses(at, end, time, down);
+    if (covered || paged) {
         atomic_store(&taken, end);
         drop(&lifting.detector); lifting.waiting = 0;  // the finger that was down is forgotten with the rest
         drop(&menu_wait.action); menu_wait.waiting = 0;
         return;
     }
-    if (end - at > QUEUE) at = end - QUEUE;
     int watching = time - atomic_load(&asked_at) < 2000;
     static int keys_seen;
     int keys = atomic_load(&keys_used);

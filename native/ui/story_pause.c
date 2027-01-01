@@ -1,6 +1,6 @@
-// Pausing the story to read a line, on the desktop players: with a key or the
-// button beside the game's SKIP (story_hud.c), and for as long as the log
-// there is open.
+// Pausing the story to read a line: with a key on a computer or the button
+// beside the game's SKIP (story_hud.c), and for as long as the log there is
+// open.
 //
 // - It is the game's own pause, the one behind its Skip question
 //   (Dark.Calculator.CalculatorPause): the scene, its text and its voice stop
@@ -247,13 +247,20 @@ static int in_scene(void) {
     return ok && events && FIELD(events, f_machines, void *);
 }
 
-/** In a scene, not at the title screen, and not in a battle. The player's own view of the screen (story) leaves battles out only
-    while the controller buttons act on them. */
-static int in_story(void) {
+static int in_battle(void) {
     uint8_t *counter = NULL;
     il2cpp.field_static_get_value(battle_counter, &counter);
     uint8_t *context = counter ? FIELD(counter, f_context, uint8_t *) : NULL;
-    return !(context && FIELD(context, f_game, void *)) && in_scene();
+    return context && FIELD(context, f_game, void *);
+}
+
+/** In a scene, not at the title screen, and not in a battle. The player's own view of the screen (story) leaves battles out only
+    while the controller buttons act on them. */
+static int in_story(void) { return !in_battle() && in_scene(); }
+
+int story_pause_battle(void) {
+    if (!ready || looked_up < 0 || (!looked_up && (looked_up = look_up()) < 0)) return 0;
+    return in_battle();
 }
 
 static void go_on(void) {

@@ -78,6 +78,7 @@
 #import "LunarScene.h"
 #include "ui/bunker_button.h"
 #include "input/controller_actions.h"
+#include "ui/story_touch.h"
 #include "ui/title_now.h"
 #include "roulette_ads.h"
 #include "battle/battle_mods.h"
@@ -616,6 +617,8 @@ void LTDisplayStart(NSString *toolsRoot) {
     bunker_filter_directory([documents stringByAppendingPathComponent:@"saves"].fileSystemRepresentation);
     if (bunker_button_init(IL2CPPSymbol, GameLog, LTOpenBunker))
         NSLog(@"[LunarTear] Bunker button: the game's IL2CPP API is missing; no button in the top row");
+    if (story_touch_init(IL2CPPSymbol, GameLog, [documents stringByAppendingPathComponent:@"saves"].fileSystemRepresentation))
+        NSLog(@"[LunarTear] Story log: the game's IL2CPP API is missing; no log or pause in the story");
     if (gFps && (gFlyingMom = flying_mom_init(IL2CPPSymbol, GameLog)))
         NSLog(@"[LunarTear] Flying Mama: the game's IL2CPP API is missing");
     if (gFps > 30 && badge_pace_init(IL2CPPSymbol, GameLog))

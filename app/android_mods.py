@@ -164,11 +164,12 @@ def real_time_controls(request):
 
 
 def story_buttons_path():
-    """Path of the file that hides the story's buttons (native/ui/story_hud.c reads it again while the game runs)."""
+    """Path of the choice of the story's buttons (native/ui/story_hud.c reads it again while the game runs)."""
     return config.GAME_DB_PATH.parent / "story_buttons.conf"
 
 
-STORY_BUTTONS = {"hidePauseButton": "hide_pause", "hideLogButton": "hide_log"}
+# Without the file LOG shows and the pause button does not.
+STORY_BUTTONS = {"showPauseButton": "show_pause", "hideLogButton": "hide_log"}
 
 
 def story_buttons_offered(request):
@@ -350,6 +351,7 @@ def view(request: Request, message: str = "", error: str = ""):
             "startup": read_switches(startup_path()),
             "story_buttons_offered": story_buttons_offered(request),
             "story_buttons": read_switches(story_buttons_path()),
+            "story_pause_key": bool(getattr(getattr(getattr(request, "app", None), "state", None), "desktop_pods", False)),
             "battle_mods": read_switches(battle_mods_path()),
             "battle_options": BATTLE_OPTIONS,
             "real_time_controls": real_time_controls(request),

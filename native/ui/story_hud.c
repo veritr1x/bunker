@@ -1,32 +1,38 @@
-// Pause and LOG beside the game's SKIP, on the desktop players, and the log
-// itself: the story's latest lines over the scene, to read again without
-// leaving the game. The pause is story_pause.c's, the lines are the ones
-// story_log.c keeps.
+// Pause and LOG beside the game's SKIP, and the log itself: the story's
+// latest lines over the scene, to read again without leaving the game. The
+// pause is story_pause.c's, the lines are the ones story_log.c keeps.
 //
 // - The buttons are copies of a button the scene already shows, made as
 //   free_cam_ui.c makes its own (Instantiate(Object) + SetParent, and the tap
 //   read from the button's enabled-changed event: the game's translated code
-//   cannot call a function of this file).
+//   cannot call a function of this file). They lie right under that button
+//   among its neighbours, so what covers it covers them.
 //   - In a story scene it is SKIP (Dark.View.HeadUpDisplay.Mission
 //     .RecollectionMenuAction._menuButton). The copies hang to its left and
-//     come and go with it: the game shows it for a moment after a tap. While
-//     this file's pause holds, SKIP is kept in view, unless the game does not
-//     let this scene be skipped.
-//   - In the Cage it is AUTO (AutoRunButtonAction). There the copies show
-//     with AUTO, while somebody speaks and for a moment after a press: left of
+//     come and go with it: the game shows it for a moment after a tap.
+//   - In the Cage it is AUTO (AutoRunButtonAction), and the copies show when
+//     AUTO does: not in the menus, nor while nobody can walk. They are left of
 //     AUTO, or under the message box while there is one, whose speaker's name
 //     can be as long as the space beside AUTO.
+//   - While the story is paused the game takes no taps, and it hides AUTO
+//     unless the walk was automatic. So this file does what the game did: the
+//     buttons (with SKIP, unless the game does not let this scene be skipped,
+//     and with AUTO where the game left it) show for a moment after the pause
+//     began and after each tap. The tap that brings them back falls on a clear
+//     canvas over the game: under it, it would end an automatic walk.
 // - A button looks away while the game is paused (DarkButton
 //   ._isCheckOtherState). The copies do not: one of them ends the pause.
-// - The log is a canvas of its own. The player's input layer hands this file
-//   the pointer and the keys first (story_hud_input), and the game gets
-//   nothing while the log is open. It is read from the file each time it
-//   opens, as one text in the font of the game's own buttons, the newest line
-//   at the bottom. The story is paused meanwhile.
+// - The log is a canvas of its own. The player's input layer, or on a phone
+//   story_touch.c, hands this file the pointer and the keys first
+//   (story_hud_input), and the game gets nothing while the log is open. It is
+//   read from the file each time it opens, as one text in the font of the
+//   game's own buttons, the newest line at the bottom. The story is paused
+//   meanwhile.
 // - It has no words but LOG, as the game's own buttons are in every language.
-// - Pod Programs > Mods can hide either button (android_mods.py). Its file is
-//   read again while the game runs, so a choice shows at once. The pause's key
-//   works without its button.
+// - LOG shows unless Pod Programs > Mods hides it, and the pause button only
+//   when Mods turns it on (android_mods.py). Its file is read again while the
+//   game runs, so a choice shows at once. The pause's key works without its
+//   button.
 // If anything is missing there are no buttons: the key goes on working.
 #include "story_hud.h"
 
@@ -70,9 +76,9 @@ static struct {
 #define TEXT_BYTES (24 * 1024)  // of text shown: TextMeshPro draws up to 16383 characters in one piece
 #define LINES 120
 #define LOOK_FRAMES 30          // between two looks for the scene's button: each one walks every object
-#define AWAKE 3.f               // seconds the Cage's buttons stay after a press or the pause, as the game's SKIP does
-#define FADE .25f
-#define SPOKEN 3.f              // and under the message box after its last line: between two lines it is empty for a moment
+#define FADE .25f               // seconds in which the Cage's buttons go
+#define STAY 3.f                // and how long the buttons show after a tap while the story is paused: as long as the game shows SKIP
+#define SPOKEN 3.f              // and stay under the message box after its last line: between two lines it is empty for a moment
 
 static void (*report)(const char *message);
 static char target[1024], choices[1024];
@@ -80,14 +86,14 @@ static int looked_up;  // 0 not yet, 1 found, -1 missing
 static int failed;     // the game threw: nothing more is drawn until it restarts
 
 static void *k_skip, *k_auto, *k_radio, *k_gameobject, *k_canvas, *k_image, *k_raw, *k_text, *k_game_text, *k_mask, *k_group, *k_button,
-    *k_action, *k_animator, *k_texture, *k_pixel;
+    *k_action, *k_animator, *k_texture, *k_pixel, *k_raycaster;
 static Method *m_find, *m_instantiate, *m_destroy, *m_set_name, *m_component_go, *m_component_tr, *m_go_tr, *m_set_active, *m_components,
     *m_get_component, *m_add, *m_ctor, *m_get_layer, *m_set_layer, *m_get_parent, *m_set_parent, *m_to_world, *m_to_local;
 static Method *m_get_rect, *m_get_place, *m_place, *m_min, *m_max, *m_pivot, *m_size;
 static Method *m_mode, *m_order, *m_color, *m_raycast, *m_set_texture, *m_alpha, *m_new_texture, *m_pixels, *m_apply;
 static Method *m_get_font, *m_set_font, *m_font_size, *m_text_color, *m_wrap, *m_align, *m_set_text, *m_spacing, *m_preferred;
-static Method *m_register_tap, *m_register_flag, *m_unregister_flag, *m_set_is_enable, *m_play, *m_state, *m_time, *m_mouse_down, *m_touches,
-    *m_show_skip, *m_hidden_skip;
+static Method *m_register_tap, *m_register_flag, *m_unregister_flag, *m_set_is_enable, *m_play, *m_state, *m_time, *m_get_index, *m_set_index,
+    *m_show_skip, *m_hidden_skip, *m_show_auto;
 static size_t f_skip_button, f_skip_enabled, f_skip_master, f_auto_button, f_auto_animator, f_auto_shown, f_flag, f_other, f_method_ptr, f_target, f_method,
     f_box_text, f_playing, f_tap;
 static void *in_field;  // AUTO's animation while it shows
@@ -145,13 +151,14 @@ static int look_up(void) {
 #define CLASS(var, ns, name) if (!(var = find_class(ns, name))) { say("Story buttons: missing class " ns "." name); return -1; }
 #define METHOD(var, klass, name, args, first) if (!(var = find_method(klass, name, args, first))) { say("Story buttons: missing method " #klass "." name); return -1; }
 #define OFFSET(var, klass, name) if (!offset(klass, name, &var)) { say("Story buttons: missing field " #klass "." name); return -1; }
-    void *k_object, *k_component, *k_transform, *k_rect, *k_graphic, *k_tmp, *k_delegate, *k_kernel, *k_player, *k_input;
+    void *k_object, *k_component, *k_transform, *k_rect, *k_graphic, *k_tmp, *k_delegate, *k_kernel, *k_player;
     CLASS(k_object, "UnityEngine", "Object") CLASS(k_component, "UnityEngine", "Component") CLASS(k_gameobject, "UnityEngine", "GameObject")
     CLASS(k_transform, "UnityEngine", "Transform") CLASS(k_rect, "UnityEngine", "RectTransform") CLASS(k_canvas, "UnityEngine", "Canvas")
     CLASS(k_group, "UnityEngine", "CanvasGroup") CLASS(k_animator, "UnityEngine", "Animator") CLASS(k_texture, "UnityEngine", "Texture2D")
-    CLASS(k_pixel, "UnityEngine", "Color32") CLASS(k_input, "UnityEngine", "Input")
+    CLASS(k_pixel, "UnityEngine", "Color32")
     CLASS(k_graphic, "UnityEngine.UI", "Graphic") CLASS(k_image, "UnityEngine.UI", "Image") CLASS(k_raw, "UnityEngine.UI", "RawImage")
-    CLASS(k_mask, "UnityEngine.UI", "RectMask2D") CLASS(k_tmp, "TMPro", "TMP_Text") CLASS(k_text, "TMPro", "TextMeshProUGUI")
+    CLASS(k_mask, "UnityEngine.UI", "RectMask2D") CLASS(k_raycaster, "UnityEngine.UI", "GraphicRaycaster")
+    CLASS(k_tmp, "TMPro", "TMP_Text") CLASS(k_text, "TMPro", "TextMeshProUGUI")
     CLASS(k_game_text, "Dark.View.UserInterface.Parts", "DarkTextMeshPro") CLASS(k_button, "Dark.View.UserInterface.Parts", "DarkButton")
     CLASS(k_action, "System", "Action") CLASS(k_delegate, "System", "Delegate") CLASS(k_kernel, "Dark", "KernelGameplay")
     CLASS(k_skip, "Dark.View.HeadUpDisplay.Mission", "RecollectionMenuAction")
@@ -183,8 +190,9 @@ static int look_up(void) {
     METHOD(m_unregister_flag, k_button, "UnRegisterOnChangeEnableEvent", 0, NULL) METHOD(m_set_is_enable, k_button, "set_IsEnable", 1, NULL)
     METHOD(m_play, k_animator, "Play", 2, "System.Int32") METHOD(m_state, k_animator, "GetCurrentAnimatorStateInfo", 1, NULL)
     METHOD(m_time, find_class("UnityEngine", "Time"), "get_unscaledTime", 0, NULL)
-    METHOD(m_mouse_down, k_input, "GetMouseButtonDown", 1, NULL) METHOD(m_touches, k_input, "get_touchCount", 0, NULL)
+    METHOD(m_get_index, k_transform, "GetSiblingIndex", 0, NULL) METHOD(m_set_index, k_transform, "SetSiblingIndex", 1, NULL)
     METHOD(m_show_skip, k_skip, "SetEnable", 1, NULL) METHOD(m_hidden_skip, k_kernel, "get_InvisibleSkipButton", 0, NULL)
+    METHOD(m_show_auto, k_auto, "SetButtonVisible", 1, NULL)
     OFFSET(f_skip_button, k_skip, "_menuButton") OFFSET(f_skip_enabled, k_skip, "_isEnabled") OFFSET(f_skip_master, k_skip, "_masterEnabled")
     OFFSET(f_auto_button, k_auto, "_autoRunButton") OFFSET(f_auto_animator, k_auto, "_animator") OFFSET(f_auto_shown, k_auto, "_isVisible")
     OFFSET(f_flag, k_button, "_onChangeEnable") OFFSET(f_other, k_button, "_isCheckOtherState")
@@ -205,7 +213,8 @@ static void keep(Kept *kept, void *object) {
     *kept = (Kept){object, object ? il2cpp.gchandle_new(object, 0) : 0};
 }
 static void destroy(Kept *kept) {
-    if (alive(kept->object)) call(m_destroy, NULL, (void *[]){kept->object});
+    void *exception = NULL;  // also after a failure: what stays over the game keeps the touches from it
+    if (alive(kept->object)) il2cpp.runtime_invoke(m_destroy, NULL, (void *[]){kept->object}, &exception);
     keep(kept, NULL);
 }
 
@@ -299,17 +308,20 @@ static int icon_shown;
 static int place;              // where the buttons are
 static Kept holder, original;  // the scene's component, and the button they were made from
 static Kept box;               // the Cage's message box
+static Kept cover;             // over the game while the buttons of a paused story are out of view
 static float base[2];          // the original's place
 static int beside;             // 1: in AUTO's row, 2: under the message box
 static float row_y;            // the place under the box, as last set
-static int lent;               // SKIP is in view because of the pause
+static int lent;               // SKIP is in view because of this file
+static int put_away;           // and AUTO is out of view because of it
+static int open_page;          // the log is open
 static int frames;
 static StoryHudInput input;    // this frame's
-static float now, awake, spoken;  // the clock, and until when a press or a line keeps the Cage's buttons
+static float now, leaves, spoken; // the clock, when the Cage's buttons are gone, and until when a line keeps them under its box
+static float awake;               // until when the buttons show in a paused story
 static int up;                    // SKIP is in view
 static float up_from, up_to;      // since when, and when it was seen there last
-static int touches;
-static int wanted = (1 << BUTTONS) - 1;  // the buttons that are not hidden, a bit each
+static int wanted;                       // the buttons Mods leaves in the game, a bit each
 
 static void forget_buttons(void) {
     for (int i = 0; i < BUTTONS; i++) {
@@ -326,7 +338,7 @@ static void forget_buttons(void) {
     keep(&holder, NULL);
     keep(&original, NULL);
     place = NOWHERE;
-    lent = beside = 0;
+    lent = put_away = beside = 0;
 }
 
 /** SKIP was in view when this tap began. The game hides it again with the same tap: for the game it fell beside SKIP. A tap
@@ -349,6 +361,8 @@ static int add_button(int i, void *source, void *parent) {
     keep(&b->transform, call(m_go_tr, made, NULL));
     if (!b->transform.object) return 0;
     call(m_set_parent, b->transform.object, (void *[]){parent, &no});
+    void *index = call(m_get_index, call(m_go_tr, source, NULL), NULL);
+    if (index) call(m_set_index, b->transform.object, (void *[]){(uint8_t *)index + 16});
     call(m_set_name, made, (void *[]){il2cpp.string_new(i == PAUSE ? "story_pause_button" : "story_log_button")});
     void *texts = components(made, k_game_text);
     if (!length_of(texts)) return 0;
@@ -392,14 +406,14 @@ static int add_button(int i, void *source, void *parent) {
     return !failed;
 }
 
-/** The buttons Mods leaves in the game. Without its file, both. */
+/** The buttons Mods leaves in the game. Without its file, LOG alone. */
 static int read_choices(void) {
-    int shown = (1 << BUTTONS) - 1;
+    int shown = 1 << LOG;
     char line[32];
     FILE *file = fopen(choices, "r");
     while (file && fgets(line, sizeof line, file)) {
         line[strcspn(line, "\r\n")] = 0;
-        if (!strcmp(line, "hide_pause=on")) shown &= ~(1 << PAUSE);
+        if (!strcmp(line, "show_pause=on")) shown |= 1 << PAUSE;
         else if (!strcmp(line, "hide_log=on")) shown &= ~(1 << LOG);
     }
     if (file) fclose(file);
@@ -475,19 +489,33 @@ static void settle_row(const Button *any, void *message) {
     line_up(where == 2, y);
 }
 
-static void draw_field(int held) {
-    static const int kLeft = 0;
-    void *click = call(m_mouse_down, NULL, (void *[]){(void *)&kLeft}), *count = call(m_touches, NULL, NULL);
-    int fingers = count ? FIELD(count, 16, int32_t) : 0;
-    if (held || input.choose || (click && FIELD(click, 16, uint8_t)) || fingers > touches) awake = now + AWAKE;
-    touches = fingers;
+/** Whether the buttons show in a paused story: for a moment after it paused, after the log closed, and after each tap. They come
+    when the finger or key is let go, so that what brings them is no tap on them. */
+static int pause_shows(int held) {
+    static int was_held, was_open, was_down;
+    int down = input.press || input.held || input.buttons;
+    if (held && !open_page && (!was_held || was_open || (was_down && !down))) awake = now + STAY;
+    was_held = held;
+    was_open = open_page;
+    was_down = down;
+    return held && !open_page && now < awake;
+}
+
+static void show_auto(int on) {
+    uint8_t value = (uint8_t)on;
+    put_away = !on;
+    call(m_show_auto, holder.object, (void *[]){&value});
+}
+
+static void draw_field(int held, int kept) {
     void *message = speaking_box();
-    int with_auto = FIELD(holder.object, f_auto_shown, uint8_t);
-    if ((message || with_auto) && awake < now + FADE) awake = now + FADE;
-    float alpha = awake > now ? (awake - now) / FADE : 0;
-    if (alpha > 1) alpha = 1;
-    const Button *any = &buttons[buttons[PAUSE].object.object ? PAUSE : LOG];
-    if (message || with_auto || (alpha > 0 && !any->shown)) settle_row(any, message);  // they fade out where they are
+    if (held && !kept && !open_page && FIELD(holder.object, f_auto_shown, uint8_t)) show_auto(0);
+    else if (put_away && (kept || !held)) show_auto(1);
+    if (FIELD(holder.object, f_auto_shown, uint8_t) || kept) {
+        leaves = now + FADE;
+        settle_row(&buttons[buttons[PAUSE].object.object ? PAUSE : LOG], message);
+    }
+    float alpha = leaves > now ? (leaves - now) / FADE : 0;
     int32_t layer = 0, want = 0;
     il2cpp.field_static_get_value(in_field, &want);
     for (int i = 0; i < BUTTONS && !failed; i++) {
@@ -498,22 +526,22 @@ static void draw_field(int held) {
         if (alpha != b->alpha && alive(b->group.object)) call(m_alpha, b->group.object, (void *[]){&alpha});
         b->alpha = alpha;
         if (!want || !alive(b->animator.object)) continue;
-        // AUTO itself is often away: in the story's scenes, and while nobody can walk.
+        // AUTO itself goes with the pause.
         void *info = call(m_state, b->animator.object, (void *[]){&layer});
         if (info && FIELD(info, 16, int32_t) != want) call(m_play, b->animator.object, (void *[]){&want, &layer});
     }
 }
 
-/** Keeps SKIP, and the buttons with it, in view while the story is paused, and lets go of it after that. */
-static void draw_scene(int held) {
+/** Shows and hides SKIP, and the buttons with it, while the story is paused, and lets go of it after that. */
+static void draw_scene(int held, int kept) {
     int shown = FIELD(holder.object, f_skip_enabled, uint8_t);
-    uint8_t on = (uint8_t)held;
-    if (held && !shown && FIELD(holder.object, f_skip_master, uint8_t)) {
+    uint8_t on = (uint8_t)kept;
+    if (kept && !shown && FIELD(holder.object, f_skip_master, uint8_t)) {
         void *hidden = call(m_hidden_skip, NULL, NULL);
         if (!hidden || FIELD(hidden, 16, uint8_t)) return;
         call(m_show_skip, holder.object, (void *[]){&on});
         lent = 1;
-    } else if (!held && lent) {
+    } else if (!kept && (held || lent)) {
         lent = 0;
         if (shown) call(m_show_skip, holder.object, (void *[]){&on});
     }
@@ -536,10 +564,9 @@ static struct {
     float at, to;                       // how far down it is, and is going
     int screen_width, screen_height;
 } page;
-static int open_page;       // the log is open
 static int leaving;         // it was closed with a button or key that is still down
 static int paused_for_it;
-static float wheel, last_y, moved;
+static float wheel, last_x, last_y, moved, speed;
 static int pointing, outside;
 
 static float limit(void) { return page.height > page.view ? page.height - page.view : 0; }
@@ -563,6 +590,26 @@ static void *block(void *parent, const float *color) {
     void *image = NULL, *transform = part("image", k_image, parent, &image);
     if (transform) call(m_color, image, (void *[]){(void *)color});
     return transform;
+}
+
+/** A canvas over the game: what is touched on it is not touched under it. */
+static void *overlay(const char *name, Kept *root) {
+    void *canvas = NULL, *transform = part(name, k_canvas, NULL, &canvas);
+    if (!transform) return NULL;
+    keep(root, call(m_component_go, canvas, NULL));
+    int32_t screen = 0, above = 31995;  // RenderMode.ScreenSpaceOverlay; over the pause sign, under the frame rate overlay
+    call(m_mode, canvas, (void *[]){&screen});
+    call(m_order, canvas, (void *[]){&above});
+    call(m_add, root->object, (void *[]){type_of(k_raycaster)});
+    return transform;
+}
+
+static void draw_cover(int want) {
+    if (want ? alive(cover.object) != 0 : !cover.object) return;
+    destroy(&cover);
+    static const float kClear[4] = {0};
+    void *root = want ? overlay("story_cover", &cover) : NULL, *sheet = root ? block(root, kClear) : NULL;
+    if (sheet) put(sheet, .5f, .5f, 0, 0, 2.f * (float)input.width, 2.f * (float)input.height);  // the screen may turn meanwhile
 }
 
 static float height_of(void *text, float width) {
@@ -602,18 +649,15 @@ static void make_page(void) {
     page.screen_width = w;
     page.screen_height = h;
     float across = (float)w / 960, down = (float)h / 720, u = page.unit = across < down ? across : down;
-    page.width = (float)w * .9f < 860 * u ? (float)w * .9f : 860 * u;
+    float room = ((float)w - 2 * input.inset) * .9f;
+    page.width = room < 860 * u ? room : 860 * u;
     page.view = (float)h - 128 * u;
-    void *canvas = NULL, *root = font && lines ? part("story_log", k_canvas, NULL, &canvas) : NULL;
+    void *root = font && lines ? overlay("story_log", &page.root) : NULL;
     if (!root) {
         free(lines);
         open_page = 0;
         return;
     }
-    keep(&page.root, call(m_component_go, canvas, NULL));
-    int32_t overlay = 0, above = 31995;  // RenderMode.ScreenSpaceOverlay; over the pause sign, under the frame rate overlay
-    call(m_mode, canvas, (void *[]){&overlay});
-    call(m_order, canvas, (void *[]){&above});
     void *shade = block(root, kShade), *title = NULL, *body = NULL, *mask = NULL, *image = NULL;
     if (shade) put(shade, .5f, .5f, 0, 0, (float)w, (float)h);
     void *name = label("title", root, font, 24 * u, kGold, 514, 0, &title);  // TextAlignmentOptions.Center
@@ -654,7 +698,7 @@ static void make_page(void) {
     if (texture) {
         call(m_set_texture, image, (void *[]){texture});
         call(m_color, image, (void *[]){(void *)kInk});
-        put(cross, 1, 1, -26 * u, -22 * u, 32 * u, 32 * u);
+        put(cross, 1, 1, -26 * u - input.inset, -22 * u, 32 * u, 32 * u);
     }
     free(lines);
     page.at = page.to = limit();  // the newest line
@@ -683,20 +727,25 @@ static void slide(void) {
 static int point(void) {
     float u = page.unit, right = (float)input.width - input.x, top = (float)input.height - input.y;
     if (input.press) {
-        if (right < 76 * u && top < 72 * u) return 1;
+        if (right < 76 * u + input.inset && top < 72 * u) return 1;
         pointing = 1;
-        moved = 0;
+        moved = speed = 0;
+        last_x = input.x;
         last_y = input.y;
         outside = fabsf(input.x - (float)input.width / 2) > page.width / 2 + 24 * u;
     }
     if (pointing && input.held) {
-        moved += fabsf(input.y - last_y);
-        page.to += input.y - last_y;
+        float way = input.y - last_y;
+        moved += fabsf(way) + fabsf(input.x - last_x);
+        page.to += way;
         if (moved > 6 * u) page.at = page.to;  // follows the finger itself
+        if (input.seconds > 0) speed += (way / input.seconds - speed) * .4f;
+        last_x = input.x;
         last_y = input.y;
     }
     if (!pointing || input.held) return 0;
     pointing = 0;
+    if (input.finger && moved > 8 * u) page.to += speed * .25f;
     return outside && moved < 8 * u;  // beside the lines
 }
 
@@ -732,6 +781,8 @@ int story_hud_input(const StoryHudInput *next) {
     return open_page || leaving;
 }
 
+int story_hud_shown(void) { return place != NOWHERE; }
+
 void story_hud_wheel(float notches) { if (open_page) wheel += notches; }
 
 static void tapped(int i) {
@@ -752,6 +803,7 @@ void story_hud_frame(int story) {
     if (!target[0] || looked_up < 0) return;
     if (failed) {
         if (open_page) close_page();
+        draw_cover(0);
         return;
     }
     if (!looked_up && (!story || (looked_up = look_up()) < 0)) return;
@@ -761,7 +813,7 @@ void story_hud_frame(int story) {
     int gone = place && (!alive(holder.object) || !alive(original.object));
     for (int i = 0; i < BUTTONS; i++) gone |= buttons[i].object.object && !alive(buttons[i].button.object);
     if (gone) forget_buttons();
-    int held = story_pause_held();
+    int held = story_pause_held(), kept = pause_shows(held);
     int was_up = up;
     up = place == SCENE && FIELD(holder.object, f_skip_enabled, uint8_t);
     if (up && !was_up) up_from = now;
@@ -775,15 +827,17 @@ void story_hud_frame(int story) {
         if (b->settling) b->settling--;
     }
     if (open_page) draw_page();
-    if (place == SCENE) draw_scene(held);
-    else if (place == FIELD_WALK) draw_field(held);
+    if (place == SCENE) draw_scene(held, kept && !open_page);
+    else if (place == FIELD_WALK) draw_field(held, kept && !open_page);
     if (place) draw_icon(held);
+    draw_cover(place && held && !kept && !open_page);
     if (!story || ++frames < LOOK_FRAMES) return;
     frames = 0;
     int chosen = read_choices();
     if (chosen != wanted) {
         uint8_t no = 0;
         if (lent && alive(holder.object)) call(m_show_skip, holder.object, (void *[]){&no});
+        if (put_away && alive(holder.object)) show_auto(1);
         forget_buttons();
     }
     wanted = chosen;

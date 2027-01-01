@@ -167,7 +167,7 @@
     <label class="choice"><input type="checkbox" name="hideRoulette"{% if "hide_roulette" in startup %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.hide_roulette") }}</strong>{{ info(t("pods.mods.mod.hide_roulette_info")) }}</span></label>
     <label class="choice"><input type="checkbox" name="hideSaleNotifications"{% if "hide_sale_notifications" in startup %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.hide_sale_notifications") }}</strong>{{ info(t("pods.mods.mod.hide_sale_notifications_info")) }}</span></label>
     {% if story_buttons_offered %}
-    <label class="choice"><input type="checkbox" name="hidePauseButton"{% if "hide_pause" in story_buttons %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.hide_pause_button") }}</strong>{{ info(t("pods.mods.mod.hide_pause_button_info")) }}</span></label>
+    <label class="choice"><input type="checkbox" name="showPauseButton"{% if "show_pause" in story_buttons %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.show_pause_button") }}</strong>{{ info(t("pods.mods.mod.show_pause_button_key_info") if story_pause_key else t("pods.mods.mod.show_pause_button_info")) }}</span></label>
     <label class="choice"><input type="checkbox" name="hideLogButton"{% if "hide_log" in story_buttons %} checked{% endif %}><span><strong>{{ t("pods.mods.mod.hide_log_button") }}</strong>{{ info(t("pods.mods.mod.hide_log_button_info")) }}</span></label>
     {% endif %}
   </div>
