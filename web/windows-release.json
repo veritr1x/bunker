@@ -1,32 +1,40 @@
 {
-  "bunkerVersion": "2.18.0",
-  "kitAsset": "bunker-windows-browser-2.18.0-reincomp-1.17.0.zip",
-  "runtimeRevision": "6404ca5de4157024c42d8ff65aba589e133835c1",
-  "runtimeManifestSHA256": "5b8d1df7d831e2d96a0ad6d0a2e1305ab5de2e4f4b37171f8788ba06bb51db50",
-  "kitArchiveSHA256": "abeb01fbee85d9e8dce48e917d46f29f6bf118890af9f43ddc26cebf5979823e",
+  "bunkerVersion": "2.19.0",
+  "kitAsset": "bunker-windows-browser-2.19.0-reincomp-1.18.0.zip",
+  "runtimeRevision": "8e15e400ce5c7a2595d961c62b5148d6b48f0391",
+  "runtimeManifestSHA256": "5504551360aaf089d5a08109d723bf66e13c2b8c686871b6b70d9981a3f8e125",
+  "kitArchiveSHA256": "d0ebcaec397e726c7468a763838b69047d7d6ec6ded3456ea659a1ddbef5b3eb",
   "switchRelease": {
     "region": "global",
     "format": 3,
-    "size": 163252399,
-    "sha256": "ed1114109d86debabf13fd81c4787231af4c63230374ca61a082822f36ac9a90"
+    "size": 180365323,
+    "sha256": "484d1037f7e59b3f8f620718715ea0c87ff998eb45d46888d0fb21cd09f20fff",
+    "noticePack": {
+      "size": 166843058,
+      "sha256": "e872d9347ad015b4b81cdb5b81afa542ec47027566823c5b4951a2a12743e921"
+    }
   },
   "jp": {
     "windows": true,
-    "reincompVersion": "1.17.0",
-    "windowsRuntime": "78417e407c0fc648c122d45e545a0f5f648bc0e5ffd75c6d1766b86aa3fe6f6c",
+    "reincompVersion": "1.18.0",
+    "windowsRuntime": "9981ab2bc3f1b28093022cb29c2ce162e69e0bd290c03eaf722a212c475610db",
     "linuxRelease": {
-      "reincompVersion": "1.17.0",
-      "bunkerVersion": "2.18.0",
-      "asset": "reincomp-linux-jp-x86_64-1.17.0.tar.gz",
-      "sha256": "d2c521be8cbe175301920ac0b95a23aaa35736c64d04e09def379b0565742d1d",
-      "size": 522973752
+      "reincompVersion": "1.18.0",
+      "bunkerVersion": "2.19.0",
+      "asset": "reincomp-linux-jp-x86_64-1.18.0.tar.gz",
+      "sha256": "25986f053082df9d1f51f004785f2119cefd13de8cd3699e1e454aa6b7d2de9f",
+      "size": 525689907
     },
     "separateSite": true,
     "switchRelease": {
       "region": "jp",
       "format": 3,
-      "size": 163252399,
-      "sha256": "6018ed466cdd0a4d1127408ce28237f2b301bb523d750e633549c1ef0d163e27"
+      "size": 180365323,
+      "sha256": "fd5ed89b148e658fba70b2286750be359c8c75539c1a85bd3ca1dcc451f483cb",
+      "noticePack": {
+        "size": 166843058,
+        "sha256": "e872d9347ad015b4b81cdb5b81afa542ec47027566823c5b4951a2a12743e921"
+      }
     }
   }
 }
