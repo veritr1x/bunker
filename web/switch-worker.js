@@ -69,6 +69,37 @@ async function loadRuntime(release, region, separateSite) {
   return blob;
 }
 
+// Both editions use the same archive as the mobile and desktop builders.
+async function loadNotices(pin) {
+  // A connection can drop while reading a large part. Retry just that
+  // request once. Never retry or ignore a failed manifest or digest check.
+  const get = async (name, retry = true) => {
+    try {
+      const response = await fetch("bundles/" + name, {mode: "same-origin", redirect: "error", cache: "no-cache"});
+      if (!response.ok) throw new Error("Could not load the notice pack. Refresh the builder.");
+      return await response.blob();
+    } catch (error) {
+      if (retry && error instanceof TypeError) return get(name, false);
+      throw error;
+    }
+  };
+  const manifest = JSON.parse(await (await get("notices.json")).text());
+  if (!Number.isSafeInteger(pin.size) || pin.size <= 0 || pin.size > 256 * 1024 * 1024 ||
+      manifest.size !== pin.size || manifest.sha256 !== pin.sha256 || !Array.isArray(manifest.parts))
+    throw new Error("The notice pack does not match this Switch release. Refresh the builder.");
+  const parts = [];
+  let size = 0;
+  for (const name of manifest.parts) {
+    if (!/^notices\.zip(?:\.\d+)?$/.test(name)) throw new Error("Invalid notice pack.");
+    const part = await get(name);
+    size += part.size;
+    if (!part.size || size > pin.size) throw new Error("Invalid notice pack size.");
+    parts.push(part);
+  }
+  if (size !== pin.size) throw new Error("Incomplete notice pack. Refresh the builder.");
+  return new Blob(parts);
+}
+
 self.onmessage = async ({data}) => {
   const log = value => self.postMessage({type: "log", value});
   try {
@@ -80,8 +111,13 @@ self.onmessage = async ({data}) => {
     const [apk, master] = await Promise.all([
       switchApk(data.game, region), prepareMaster(data.switchRelease, data.master, region, kit)
     ]);
+    let notices;
+    if (data.switchRelease.noticePack) {
+      log("Loading Bunker notices…");
+      notices = await loadNotices(data.switchRelease.noticePack);
+    }
     log("Packing your NRO…");
-    const value = await buildSwitchNro(runtime, apk, master, region, data.master);
+    const value = await buildSwitchNro(runtime, apk, master, region, data.master, notices);
     self.postMessage({type: "done", value});
   } catch (error) {
     self.postMessage({type: "error", value: error.message || String(error)});

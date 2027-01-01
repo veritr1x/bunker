@@ -2269,7 +2269,7 @@ def campaign_thumb(path):
     if file and file.suffix == ".png":
         return file
     directory = config.ASSETS_DIR.parent / "notices"
-    pack = directory / "notices.zip"
+    pack = getattr(config, "NOTICE_PACK", directory / "notices.zip")
     if not pack.is_file():
         try:
             lines = (directory / "source.txt").read_text("utf-8").splitlines()

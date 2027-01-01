@@ -64,9 +64,9 @@ def test_invalid_pin(change):
         build_site.check_switch_release({**pin, **change}, "global")
 
 
-def web_template(path, *, filled=False, original=None, player=b"1.13.0"):
+def web_template(path, *, filled=False, original=None, player=b"1.13.0", region="global", notices=None):
     """A minimal RomFS with the normal packed file table and input markers."""
-    data = bytearray(template(path).read_bytes())
+    data = bytearray(template(path, region).read_bytes())
     files = {
         "base.apk": b"game" if filled else b"BUNKER_NX_INPUT/base.apk\n",
         "master.bin": b"BUNKER_NX_INPUT/master.bin\n",
@@ -80,6 +80,9 @@ def web_template(path, *, filled=False, original=None, player=b"1.13.0"):
     }
     if original is not None:
         files["original-master.bin.e"] = original
+    if notices is not None:
+        files["notices.zip"] = b"BUNKER_NX_INPUT/notices.zip\n"
+        files["notice-pack.json"] = json.dumps({"size": len(notices), "sha256": hashlib.sha256(notices).hexdigest()}).encode()
     image = bytearray(512)
     table = bytearray()
     end = 0xFFFFFFFF
@@ -132,9 +135,11 @@ def test_web_template_original_master_slot(tmp_path, original):
         assert not (tmp_path / "switch").exists()
 
 
+@pytest.mark.parametrize("region", ["global", "jp"])
 @pytest.mark.skipif(not shutil.which("node"), reason="requires Node.js")
-def test_switch_romfs_keeps_both_masters_local(tmp_path):
-    template_file = web_template(tmp_path / "empty.nro", original=b"BUNKER_NX_INPUT/original-master.bin.e\n")
+def test_switch_romfs_keeps_both_masters_and_verifies_notices(tmp_path, region):
+    template_file = web_template(tmp_path / "empty.nro", original=b"BUNKER_NX_INPUT/original-master.bin.e\n",
+                                 region=region, notices=b"notices")
     script = """
         import assert from "node:assert/strict";
         import fs from "node:fs";
@@ -144,14 +149,17 @@ def test_switch_romfs_keeps_both_masters_local(tmp_path):
         const apk = new Blob(["local APK"]);
         const patched = new Blob(["patched master"]);
         const original = new Blob(["original input"]);
-        await assert.rejects(buildSwitchNro(template, apk, patched, "global"), /Missing original-master/);
-        const {blob} = await buildSwitchNro(template, apk, patched, "global", original);
-        await assert.rejects(buildSwitchNro(blob, apk, patched, "global", original), /already filled/);
+        const region = process.argv[3], notices = new Blob(["notices"]);
+        await assert.rejects(buildSwitchNro(template, apk, patched, region), /Missing original-master/);
+        await assert.rejects(buildSwitchNro(template, apk, patched, region, original), /Missing notices/);
+        await assert.rejects(buildSwitchNro(template, apk, patched, region, original, new Blob(["corrupt"])), /verification failed/);
+        const {blob} = await buildSwitchNro(template, apk, patched, region, original, notices);
+        await assert.rejects(buildSwitchNro(blob, apk, patched, region, original, notices), /already filled/);
         fs.writeFileSync(process.argv[2], Buffer.from(await blob.arrayBuffer()));
     """
     filled = tmp_path / "filled.nro"
     subprocess.run(  # noqa: S603 - fixed module code with two temporary fixture paths
-        [shutil.which("node"), "--input-type=module", "-e", script, template_file, filled], cwd=Path(__file__).parent, check=True
+        [shutil.which("node"), "--input-type=module", "-e", script, template_file, filled, region], cwd=Path(__file__).parent, check=True
     )
     data = filled.read_bytes()
     rom = 4096 + struct.unpack_from("<Q", data, 4096 + 40)[0]
@@ -167,8 +175,50 @@ def test_switch_romfs_keeps_both_masters_local(tmp_path):
         cursor += 32 + ((length + 3) & ~3)
     assert files["master.bin"] == b"patched master"
     assert files["original-master.bin.e"] == b"original input"
+    assert files["notices.zip"] == b"notices"
+    assert files["region.txt"] == (region + "\n").encode()
     with pytest.raises(ValueError, match="without game data"):
         build_site.switch_release(tmp_path, filled)
+
+
+@pytest.mark.parametrize("damage", ["missing", "filled", "unpaired", "bad-hash", "empty"])
+def test_published_template_requires_an_empty_pinned_notice_slot(tmp_path, damage):
+    path = web_template(tmp_path / "web.nro", original=b"BUNKER_NX_INPUT/original-master.bin.e\n",
+                        player=b"1.17.1", notices=None if damage == "missing" else b"pack")
+    data = path.read_bytes()
+    if damage == "filled":
+        data = data.replace(b"BUNKER_NX_INPUT/notices.zip", b"XUNKER_NX_INPUT/notices.zip")
+    if damage == "unpaired":
+        data = data.replace(b"notice-pack.json", b"broken-pack.json")
+    if damage == "bad-hash":
+        data = data.replace(hashlib.sha256(b"pack").hexdigest().encode(), b"z" * 64)
+    if damage == "empty":
+        data = data.replace(b'"size": 4', b'"size": 0')
+    path.write_bytes(data)
+    message = "Invalid Switch notice pack" if damage in ("bad-hash", "empty") else "without game data"
+    with pytest.raises(ValueError, match=message):
+        build_site.switch_release(tmp_path, path, pages=True, versions=("2.14.0", "1.17.1"))
+    assert not (tmp_path / "switch").exists()
+
+
+def test_switch_only_shares_one_pinned_archive(tmp_path, offline_tools):
+    source, mirror = offline_tools
+    pack = tmp_path / "notices.zip"
+    with zipfile.ZipFile(pack, "w") as archive:
+        archive.writestr("notices.json", b"{}")
+    image = pack.read_bytes()
+    inputs = {r: (None, web_template(tmp_path / (r + ".nro"), region=r, notices=image)) for r in ("global", "jp")}
+    out = tmp_path / "site"
+    build_site.switch_site(out, inputs, source=source, pyodide=mirror, notices=pack)
+    info = json.loads((out / "version.json").read_bytes())
+    for release in (info, info["jp"]):
+        assert release["switchRelease"]["noticePack"] == {"size": len(image), "sha256": hashlib.sha256(image).hexdigest()}
+    assert (out / "bundles/notices.zip").read_bytes() == image
+    assert len(list(out.rglob("notices.zip"))) == 1
+    with zipfile.ZipFile(pack, "w") as archive:
+        archive.writestr("notices.json", b"[]")
+    with pytest.raises(ValueError, match="does not match the Switch player"):
+        build_site.switch_site(tmp_path / "wrong", inputs, source=source, pyodide=mirror, notices=pack)
 
 
 def test_web_template_parts_and_pin(tmp_path, monkeypatch):

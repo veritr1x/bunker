@@ -160,6 +160,14 @@ SWITCH_LIMIT = 256 * 1024 * 1024
 SWITCH_PART = 64 * 1024 * 1024
 
 
+def check_notice_pin(pin):
+    """Validate the size and digest shared by a Switch template and its notice archive."""
+    if (not isinstance(pin, dict) or type(pin.get("size")) is not int or not 0 < pin["size"] <= SWITCH_LIMIT
+            or not isinstance(pin.get("sha256"), str) or not re.fullmatch("[0-9a-f]{64}", pin["sha256"])):
+        raise ValueError("Invalid Switch notice pack information")
+    return {"size": pin["size"], "sha256": pin["sha256"]}
+
+
 def check_web_romfs(image, versions=None):
     """Verify elf2nro's web-app RomFS and reject a filled or truncated image."""
     invalid = "Expected a Switch web runtime without game data"
@@ -174,9 +182,12 @@ def check_web_romfs(image, versions=None):
     required = inputs | {b"packages.bin", b"stdlib.zip", b"resource-setup.html", b"bootstrap.py"}
     # Never publish a user-filled original master, even if every other
     # input slot is empty. Only earlier templates lack this fourth slot.
-    inputs.add(b"original-master.bin.e")
+    inputs.update((b"original-master.bin.e", b"notices.zip"))
     if versions and tuple(map(int, versions[1].split("."))) >= (1, 16, 0):
         required.add(b"original-master.bin.e")
+    if versions and tuple(map(int, versions[1].split("."))) > (1, 17, 0):
+        required.update((b"notice-pack.json", b"notices.zip"))
+    notices = None
     expected = {}
     if versions:
         expected = {b"bunker.txt": versions[0].encode(), b"player.txt": versions[1].encode()}
@@ -204,13 +215,19 @@ def check_web_romfs(image, versions=None):
         if parent == 0:
             if name in seen:
                 raise ValueError(invalid)
+            if name == b"notice-pack.json":
+                if size > 256:
+                    raise ValueError(invalid)
+                begin = header[9] + start
+                notices = check_notice_pin(json.loads(bytes(image[begin:begin + size])))
             if name in expected:
                 begin = header[9] + start
                 if image[begin:begin + size] != expected[name]:
                     raise ValueError("Switch template belongs to another Bunker or player release")
             seen.add(name)
-    if at != len(image) or not required <= seen:
+    if at != len(image) or not required <= seen or (b"notices.zip" in seen) != bool(notices):
         raise ValueError(invalid)
+    return notices
 
 
 def check_switch_release(pin, region):
@@ -219,7 +236,10 @@ def check_switch_release(pin, region):
             or (pin["format"] == 1 and pin["size"] > PAGES_LIMIT)
             or not isinstance(pin.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", pin["sha256"])):
         raise ValueError("The Switch runtime must match the game region")
-    return {key: pin[key] for key in ("region", "format", "size", "sha256")}
+    result = {key: pin[key] for key in ("region", "format", "size", "sha256")}
+    if "noticePack" in pin:
+        result["noticePack"] = check_notice_pin(pin["noticePack"])
+    return result
 
 
 def switch_release(out, source, region="global", *, emulator=False, pages=False, versions=None):
@@ -235,8 +255,7 @@ def switch_release(out, source, region="global", *, emulator=False, pages=False,
             or bool(romfs) != bool(size) or (romfs and romfs != nacp + nacp_size)
             or offset + nacp + nacp_size + size != len(data)):
         raise ValueError("Expected a Switch runtime without game data")
-    if size:
-        check_web_romfs(memoryview(data)[offset + romfs:], versions)
+    notices = check_web_romfs(memoryview(data)[offset + romfs:], versions) if size else None
     kind = "emu" if emulator else "device"
     marker = f"BUNKER_NX_RUNTIME/1/{region}/{kind}\0".encode()
     if data.count(marker, 0, offset) != 1:
@@ -245,6 +264,8 @@ def switch_release(out, source, region="global", *, emulator=False, pages=False,
         raise ValueError("Pages requires a console template with the embedded web application")
     pin = check_switch_release({"region": region, "format": 3 if pages else 2 if size else 1, "size": len(data),
                                 "sha256": hashlib.sha256(data).hexdigest()}, region)
+    if notices:
+        pin["noticePack"] = notices
     folder = out / "switch"
     folder.mkdir(exist_ok=True, parents=True)
     if pages:
@@ -429,6 +450,20 @@ def notice_bundle(source, folder, part_size=NOTICE_PART_SIZE):
             parts.append(name)
     # The Linux launcher's update checks the pack it puts together against this digest.
     (folder / "notices.json").write_text(json.dumps({"parts": parts, "size": size, "sha256": digest.hexdigest()}))
+    return {"size": size, "sha256": digest.hexdigest()}
+
+
+def site_notices(source, out, metadata):
+    """Use the site's shared notice parts for both Switch editions."""
+    pins = [entry["switchRelease"]["noticePack"] for entry in (metadata, metadata.get("jp", {}))
+            if "noticePack" in entry.get("switchRelease", {})]
+    if metadata.get("switchOnly") and not pins:
+        return  # Legacy templates have no notice slot.
+    if not source.is_file():
+        raise ValueError("Prepare the notice pack with scripts/notices.py or supply --notices")
+    pack = notice_bundle(source, out / "bundles")
+    if any(pin != pack for pin in pins):
+        raise ValueError("The notice pack does not match the Switch player")
 
 
 def check_output(out, *, pages=False):
@@ -521,7 +556,7 @@ def switch_master_tools(out, source, pyodide, regions, version, *, share_windows
     return reincomp, profiles
 
 
-def switch_site(out, inputs, *, emulator=False, source=None, pyodide=None):
+def switch_site(out, inputs, *, emulator=False, source=None, pyodide=None, notices=None):
     """Build just the Switch page and the existing browser master-data tools."""
     if not inputs:
         raise ValueError("Supply at least one Switch runtime")
@@ -552,6 +587,7 @@ def switch_site(out, inputs, *, emulator=False, source=None, pyodide=None):
             release["switchRelease"]["master"] = profiles[region]
     if "global" in inputs and "jp" in inputs and metadata["reincompVersion"] != metadata["jp"]["reincompVersion"]:
         raise ValueError("Global and Japanese kits must match the same re[in]comp release")
+    site_notices(notices or ROOT / "inputs/bunker-notices.zip", out, metadata)
     for name in ("index.html", "app_identity.js", "app.js", "desktop-inputs.js", "game-apk.js",
                  "switch-worker.js", "switch-nro.mjs"):
         shutil.copy2(ROOT / "web" / name, out / name)
@@ -612,7 +648,7 @@ def main():
             inputs["jp"] = args.windows_jp_kit, args.switch_jp_runtime
         try:
             total = switch_site(out, inputs, emulator=args.switch_emulator,
-                                source=args.switch_source, pyodide=args.switch_pyodide)
+                                source=args.switch_source, pyodide=args.switch_pyodide, notices=args.notices)
         except (KeyError, OSError, ValueError) as error:
             p.error(str(error))
         print(f"Switch builder ready at {out} ({total / 1048576:.0f} MB)")
@@ -737,7 +773,7 @@ def main():
     (out / "version.json").write_text(json.dumps(metadata, sort_keys=args.pages))
     folder_bundle(args.framework, out / "bundles/ios-framework.zip", "LunarTear.framework/")
     folder_bundle(args.python, out / "bundles/ios-python.zip")
-    notice_bundle(args.notices, out / "bundles")
+    site_notices(args.notices, out, metadata)
     total = check_output(out, pages=args.pages)
     if args.jp_output:
         jp_size = check_output(jp_out, pages=args.pages)

@@ -132,7 +132,7 @@ export function switchRomfs(apk, master, region) {
 // Keep the directory tree, file hashes, siblings and data intact. Replace
 // only the *root* input slots. Only the small metadata tables need
 // to be copied, even for an APK hundreds of megabytes in size.
-async function fillInputs(rom, apk, master, region, originalMaster) {
+async function fillInputs(rom, apk, master, region, originalMaster, notices) {
   if (!Object.hasOwn(profiles, region)) throw new Error("Unknown Switch build");
   const slots = new Map([["base.apk", apk], ["master.bin", master],
     ["region.txt", new Blob([region + "\n"])]]);
@@ -146,7 +146,7 @@ async function fillInputs(rom, apk, master, region, originalMaster) {
   const table = await read(rom, h[7], h[8]);
   const parts = [], seen = new Set();
   const decoder = new TextDecoder("utf-8", {fatal: true});
-  let cursor = h[1] - h[9];
+  let cursor = h[1] - h[9], noticePin;
   for (let at = 0; at < table.byteLength;) {
     if (at + 32 > table.byteLength) invalid();
     const length = table.getUint32(at + 28, true);
@@ -158,6 +158,11 @@ async function fillInputs(rom, apk, master, region, originalMaster) {
     // the unchanged file as well as the active patch for Content editors.
     const root = table.getUint32(at, true) === 0;
     if (root && name === "original-master.bin.e") slots.set(name, originalMaster);
+    if (root && name === "notices.zip") slots.set(name, notices);
+    if (root && name === "notice-pack.json") {
+      if (noticePin !== undefined || size > 256) invalid();
+      noticePin = JSON.parse(await rom.slice(h[9] + start, h[9] + start + size).text());
+    }
     if (root && slots.has(name)) {
       const file = slots.get(name);
       const marker = "BUNKER_NX_INPUT/" + name + "\n";
@@ -174,6 +179,14 @@ async function fillInputs(rom, apk, master, region, originalMaster) {
     at += 32 + align(length, 4);
   }
   if (slots.size !== seen.size) invalid();
+  // Check the actual bytes against the pin in the verified NRO, including
+  // when the site and its cached notice parts are from different releases.
+  if (seen.has("notices.zip") || noticePin !== undefined || notices) {
+    if (!seen.has("notices.zip") || noticePin?.size !== notices.size) invalid();
+    const digest = await crypto.subtle.digest("SHA-256", await notices.arrayBuffer());
+    const sha = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+    if (sha !== noticePin.sha256) throw new Error("Notice pack verification failed. Refresh the builder.");
+  }
   const padding = align(cursor, 4) - cursor;
   const delta = h[9] + cursor + padding - h[1];
   for (const i of [1, 3, 5, 7]) header.setBigUint64(8 * i, BigInt(h[i] + delta), true);
@@ -181,7 +194,7 @@ async function fillInputs(rom, apk, master, region, originalMaster) {
     rom.slice(h[1], h[7]), table]);
 }
 
-export async function buildSwitchNro(runtime, gameData, master, region, originalMaster) {
+export async function buildSwitchNro(runtime, gameData, master, region, originalMaster, notices) {
   const head = await read(runtime, 0, 128);
   if (head.byteLength !== 128 || head.getUint32(16, true) !== 0x304f524e)
     throw new Error("Invalid Switch runtime");
@@ -195,7 +208,7 @@ export async function buildSwitchNro(runtime, gameData, master, region, original
   if (!!current !== !!size || (current && (current < 56 || start + current + size !== runtime.size)))
     throw new Error("Invalid Switch runtime assets");
   const prefix = current ? start + current : runtime.size;
-  const romfs = current ? await fillInputs(runtime.slice(prefix), gameData, master, region, originalMaster) :
+  const romfs = current ? await fillInputs(runtime.slice(prefix), gameData, master, region, originalMaster, notices) :
     switchRomfs(gameData, master, region);
   const offset = align(prefix, 16);
   assets.setBigUint64(40, BigInt(offset - start), true);

@@ -5,7 +5,7 @@ Use a Switch-enabled Bunker builder. The page says which editions it supports. A
 ## Make your NRO
 
 1. Choose Switch. Select your original 3.7.1 ARM64 APK and the original master file from the same edition. Keep the resource dump on your computer for now.
-2. Choose **Build**, then download the NRO. The page checks your files, prepares the master data, and packages both inputs locally.
+2. Choose **Build**, then download the NRO. The page checks your files, prepares the master data and includes the notices pack automatically for both Global and JP.
 3. Copy the NRO into its own directory under `switch` on the SD card. Put the extracted assets from that edition beside it. Allow 4 GB after copying for setup, caches and saves.
 4. Run the NRO in full-memory homebrew mode. On first launch the game installs its local files, indexes the assets and prepares the shader library. This can take several minutes. Press **B** during shader preparation to start playing. The next launch resumes from disk.
 
@@ -26,6 +26,10 @@ switch/
 ```
 
 Use `BunkerJP/` and `BunkerJP.nro` for JP. Both `revision/0` and `revisions/0` work. If you only have the extracted `0` folder, you can put that directly beside the NRO. Keep each edition in its own directory. Players newer than re[in]comp 1.17.0 offer new releases when they start and install them on the console. To update an earlier player, or to update by hand, close the game, back up the entire directory and replace the NRO. Leave the existing data and saves in place.
+
+**Notices** and Premium announcements work offline from the NRO. You can leave any older `game/notices/notices.zip` on the SD card. The player ignores it. The console updater verifies the embedded pack and only downloads a replacement when the installed copy is missing, damaged or different from the one the new release needs.
+
+The first launch with new artwork can spend several minutes on **Starting local Bunker** while the game prepares banners, especially on JP. Let it finish. Later launches reuse those files.
 
 The builder keeps the original master data and the active patch inside your local NRO. The game uses the original to prepare **Content → Campaigns** and custom selections. If your earlier installation has no original file, rebuild the NRO and replace it with the game closed. The player keeps your managed content selection. Choose **Everything open** in Content to switch to the latest runs.
 
@@ -51,7 +55,9 @@ If the player reports missing assets, verify that `list.bin`, `assetbundle` and 
 
 ## Build and serve a local page
 
-Use a prepared Bunker checkout and the empty NRO templates built from the matching reincomp source. Choose an empty output directory. For a single edition, omit the other runtime. To use the patcher from your current checkout, point `--switch-source` at reincomp and `--switch-pyodide` at a local Pyodide mirror.
+Use a prepared Bunker checkout and the empty NRO templates built from the matching reincomp source. Run `uv run --locked python scripts/notices.py` to prepare `inputs/bunker-notices.zip` before building the templates. The site builder checks the same pack against each template and serves one shared copy. Use `--notices` if you keep that file elsewhere.
+
+Choose an empty output directory. For a single edition, omit the other runtime. To use the patcher from your current checkout, point `--switch-source` at reincomp and `--switch-pyodide` at a local Pyodide mirror.
 
 ```sh
 python web/build_site.py --switch-only \

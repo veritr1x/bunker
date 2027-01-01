@@ -409,15 +409,20 @@ class TestArt:
         assert len(self.calls) == 1
         assert self.calls[0][1] == 360
 
-    def test_missing_campaign_uses_only_its_notice_thumbnail(self):
+    def test_missing_campaign_uses_only_its_notice_thumbnail(self, monkeypatch):
         path = ART.replace("limited_46", "limited_30")
         notices = self.dir / "notices"
         notices.mkdir()
         apk = self.dir / "game.apk"
         (notices / "source.txt").write_text(f"{apk}\nassets/notices/\n", encoding="utf-8")
         thumb = "b" * 64
-        for pack, prefix in ((apk, "assets/notices/"), (notices / "notices.zip", "")):
+        embedded = self.dir / "romfs" / "notices.zip"
+        embedded.parent.mkdir()
+        for pack, prefix in ((apk, "assets/notices/"), (notices / "notices.zip", ""), (embedded, "")):
             payload = b"RIFF0000WEBP" + pack.name.encode()
+            if pack == embedded:
+                monkeypatch.setattr(config, "NOTICE_PACK", embedded, raising=False)
+                payload += b"-embedded"
             with zipfile.ZipFile(pack, "w") as z:
                 z.writestr(
                     prefix + "notices.json",
