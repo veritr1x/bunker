@@ -138,8 +138,9 @@ def test_web_template_original_master_slot(tmp_path, original):
 @pytest.mark.parametrize("region", ["global", "jp"])
 @pytest.mark.skipif(not shutil.which("node"), reason="requires Node.js")
 def test_switch_romfs_keeps_both_masters_and_verifies_notices(tmp_path, region):
-    template_file = web_template(tmp_path / "empty.nro", original=b"BUNKER_NX_INPUT/original-master.bin.e\n",
-                                 region=region, notices=b"notices")
+    template_file = web_template(
+        tmp_path / "empty.nro", original=b"BUNKER_NX_INPUT/original-master.bin.e\n", region=region, notices=b"notices"
+    )
     script = """
         import assert from "node:assert/strict";
         import fs from "node:fs";
@@ -183,8 +184,12 @@ def test_switch_romfs_keeps_both_masters_and_verifies_notices(tmp_path, region):
 
 @pytest.mark.parametrize("damage", ["missing", "filled", "unpaired", "bad-hash", "empty"])
 def test_published_template_requires_an_empty_pinned_notice_slot(tmp_path, damage):
-    path = web_template(tmp_path / "web.nro", original=b"BUNKER_NX_INPUT/original-master.bin.e\n",
-                        player=b"1.17.1", notices=None if damage == "missing" else b"pack")
+    path = web_template(
+        tmp_path / "web.nro",
+        original=b"BUNKER_NX_INPUT/original-master.bin.e\n",
+        player=b"1.17.1",
+        notices=None if damage == "missing" else b"pack",
+    )
     data = path.read_bytes()
     if damage == "filled":
         data = data.replace(b"BUNKER_NX_INPUT/notices.zip", b"XUNKER_NX_INPUT/notices.zip")
