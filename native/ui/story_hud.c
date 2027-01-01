@@ -485,7 +485,9 @@ static void *speaking_box(void) {
     if (!alive(box.object)) return NULL;
     void *player = FIELD(box.object, f_box_text, void *);
     if (!alive(player)) return NULL;
-    if (FIELD(player, f_playing, void *)) spoken = now + SPOKEN;
+    // The game can keep the list with no line in it, as on the first stairs: then nobody speaks and no box shows.
+    void *lines = FIELD(player, f_playing, void *);
+    if (lines && FIELD(lines, 24, int32_t) > 0) spoken = now + SPOKEN;  // List<T>: its length is at 24
     return now < spoken ? FIELD(player, f_tap, void *) : NULL;
 }
 

@@ -9,6 +9,7 @@ under its heading, down to the previous release.
 ### Story controls
 
 - Hear a line again from the story's **LOG**. Lines with voice acting have a speaker beside them. Tap one to play its voice, and tap it again to stop. The story stays paused, and its own voice goes on from where it was when you close the log. Lines logged before this update have no speaker.
+- **LOG** stays beside AUTO on the first stairs of the story. It used to drop far below, under a message box that was not there.
 
 ## 2.19.0 (2027-01-01)
 

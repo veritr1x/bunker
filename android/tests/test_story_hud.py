@@ -87,6 +87,7 @@ static void *number(float value) { return boxed(&value, sizeof value); }
 static void *whole(int value) { return boxed(&value, sizeof value); }
 static void *pair(const float *value) { return boxed(value, 8); }
 static void *list(Thing *item) { uint8_t *o = calloc(1, 64); AT(o, 24, size_t) = item ? 1 : 0; AT(o, 32, void *) = item; return o; }
+static void *lines(int count) { uint8_t *o = calloc(1, 64); AT(o, 24, int) = count; return o; }  // a List<T>
 // A text as it is drawn: every line of it is 40 high, and has one letter.
 static void lay_out(Thing *text) {
     static uint8_t info[256], links[64], letters[64];
@@ -251,7 +252,8 @@ int main(int argc, char **argv) {
         case 'g': paused = 0; break;
         case 'A': AT(automatic, SHOWN, uint8_t) = 1; break;
         case 'a': AT(automatic, SHOWN, uint8_t) = 0; break;
-        case 't': { Thing *player = AT(box, TEXT, void *); AT(player, LINES, void *) = player; break; }
+        case 't': { Thing *player = AT(box, TEXT, void *); AT(player, LINES, void *) = lines(1); break; }
+        case 'M': { Thing *player = AT(box, TEXT, void *); AT(player, LINES, void *) = lines(0); break; }
         case 'q': { Thing *player = AT(box, TEXT, void *); AT(player, LINES, void *) = NULL; break; }
         case 'E': AT(skip, ENABLED, uint8_t) = 1; frames = 20; break;
         case 'h': tap(0); AT(skip, ENABLED, uint8_t) = 0; break;
@@ -325,7 +327,8 @@ def game(tmp_path_factory):
 # p, l: a tap on the pause button, the log button. x: a press on the log's X. o, i: one beside its lines, on them.
 # d, S: the pointer moves down, sideways. f: it is a finger. n: a camera takes 100 pixels at the sides. N: a press on the X there. u: everything is let go. B: Esc or B. w: a notch of the wheel. E, e: SKIP shows, is gone.
 # A, a: the same for AUTO. H: this scene must not be skipped. h, b: a tap on the pause
-# button that hides SKIP, or brings it. t, q: somebody speaks, falls silent. m: a menu for a second.
+# button that hides SKIP, or brings it. t, q: somebody speaks, falls silent. M: nobody speaks, and the game
+# keeps an empty list of lines, as on the first stairs. m: a menu for a second.
 # Mods starts with both buttons on. 1, 2, 3, 0: it leaves LOG, the pause button, neither, both. g: the game goes on by itself. G: the scene goes. X: the game's classes do not answer.
 # Shown after each: | the buttons, P or L only that one, . no buttons, = paused, - paused and the next tap kept from the game, # the log, + the log closed and its press still kept from the game.
 SCENE, CAGE, UNDER = "at -224,-16 -120,-16", "at -224,-16 -120,-16", "at -120,-309 -16,-309"
@@ -396,6 +399,9 @@ STEPS = {
     "Cage: a line alone brings nothing": ("5t5/c", "...", f"buttons 0 auto 0 {CAGE}"),
     "Cage: gone with AUTO while somebody speaks": ("5Ata5/c", ".|||.", f"buttons 0 auto 0 {UNDER}"),
     "Cage: back at once while AUTO shows": ("5At5q5/c", ".|||||", f"buttons 1 auto 1 {CAGE}"),
+    "Cage: beside AUTO while the list of lines is empty": ("5MA5/c", "..||", f"buttons 1 auto 1 {CAGE}"),
+    "Cage: back when the lines are taken off the list": ("5At5M5/c", ".|||||", f"buttons 1 auto 1 {CAGE}"),
+    "Cage: under the message box between two lines": ("5AtM7/c", ".||||", f"buttons 1 auto 1 {UNDER}"),
     "Cage: back beside AUTO": ("5Atqa5A/c", ".||||.|", f"buttons 1 auto 1 {CAGE}"),
 }
 
