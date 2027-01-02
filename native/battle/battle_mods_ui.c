@@ -23,6 +23,8 @@
 //   style and a tap goes on to the next.
 // - The battle pauses while the popup is open (BattleGame._paused) and goes
 //   on when it closes.
+// - Back closes the popup, as it does every dialog, and the battle's own Back,
+//   which opens its menu, does not answer to the same press.
 // The copies are made as bunker_button.c makes its own (Instantiate(Object)
 // + SetParent, a System.Action whose method_ptr is a function here). If
 // anything is missing there is no button; the mods keep their settings.
@@ -65,7 +67,7 @@ static struct {
 static void (*report)(const char *message);
 static int failed;  // the UI gave up for this run; the mods go on
 
-static void *k_animator, *off_state, *k_component, *k_gameobject, *k_button, *k_text, *k_view, *k_action, *k_presenter, *k_context;
+static void *k_animator, *off_state, *k_component, *k_gameobject, *k_button, *k_text, *k_view, *k_action, *k_presenter, *k_context, *k_back_key;
 static Method *m_instantiate, *m_component_go, *m_component_tr, *m_go_tr, *m_set_active, *m_active_self,
     *m_components, *m_parent, *m_set_parent, *m_sibling_get, *m_sibling_set, *m_set_name, *m_set_enabled,
     *m_set_text, *m_register_tap, *m_is_enable, *m_set_is_enable, *m_anchored, *m_size, *m_show_dialog,
@@ -217,9 +219,31 @@ static void pause_battle(void) {
     FIELD(game, f_paused, uint8_t) = 1;
 }
 
+static uint32_t back_key;  // GC handle on the battle's Back while it is switched off
+static int back_rest;      // frames it stays so once the popup has closed
+
+/** The dialog and the battle both hear Back, and the battle does not ask whether a dialog is open: one press closed the
+ * popup and opened the battle's menu. So the battle's Back is off while the popup is there and for a moment after. */
+static void hold_back_key(void) {
+    void *key = !back_key && k_back_key ? call(m_find_object, NULL, (void *[]){type_of(k_back_key)}) : NULL;
+    uint8_t no = 0;
+    if (!alive(key)) return;
+    call(m_set_enabled, key, (void *[]){&no});
+    back_key = il2cpp.gchandle_new(key, 0);
+}
+
+static void let_back_key_go(void) {
+    void *key = il2cpp.gchandle_get_target(back_key);
+    uint8_t yes = 1;
+    if (alive(key)) call(m_set_enabled, key, (void *[]){&yes});
+    il2cpp.gchandle_free(back_key);
+    back_key = 0;
+}
+
 /** Lets go of the pause and of everything the popup held, whatever ended it. The game's own pause state is given back
  * only to a battle that is still alive; a torn-down one is left alone. */
 static void release_popup(void) {
+    back_rest = 2;
     void *context = paused ? il2cpp.gchandle_get_target(paused) : NULL;
     void *game = alive(context) ? FIELD(context, f_game, void *) : NULL;
     if (game) FIELD(game, f_paused, uint8_t) = paused_before;
@@ -236,7 +260,6 @@ static int same_battle(void) {
     return context && context == battle_mods_context();
 }
 
-/** Turns the open message dialog into BATTLE MODS; 1 when done. */
 /** A copy of a UI GameObject under parent, named and shown; its RectTransform, or NULL. */
 static void *copy_into(void *original, void *parent, const char *name, void **made) {
     uint8_t yes = 1, no = 0;
@@ -340,6 +363,7 @@ static void open_popup(void *target, Method *m) {
     if (failed) return;
     pause_battle();
     if (!paused) return;
+    hold_back_key();
     battle_mods_popup_open(&popup);
 }
 
@@ -488,6 +512,7 @@ static void follow(void) {
 }
 
 static void hud_frame(void *presenter) {
+    if (back_key && popup.state == BATTLE_MODS_POPUP_CLOSED && back_rest-- <= 0) let_back_key_go();
     watch_popup();  // first, and even after a refusal: a paused battle is always let go of
     if (failed) return;
     void *made_for = hud ? il2cpp.gchandle_get_target(hud) : NULL;
@@ -570,6 +595,7 @@ static int look_up(void) {
     OFFSET(f_content, view, "_dialogContent") OFFSET(f_message, view, "_message")
     OFFSET(f_game, k_context, "_game") OFFSET(f_paused, game, "_paused")
     OFFSET(f_method_ptr, delegate, "method_ptr") OFFSET(f_target, delegate, "m_target") OFFSET(f_method, delegate, "method")
+    k_back_key = find_class("Dark.Game.TurnBattle", "TurnBattleBackKeyHandler");  // the popup does without it
     void *base;
     CLASS(base, "Dark.View.UserInterface.Dialog", "DialogPresenterBase")
     OFFSET(f_is_close, base, "<IsClose>k__BackingField")
