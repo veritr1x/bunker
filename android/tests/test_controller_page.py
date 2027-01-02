@@ -480,12 +480,12 @@ class TestMouse:
             'for (int i=0;i<CB_COUNT;++i) for (int j=0;j<CB_MOUSE;++j) printf("%d ",cb_mouse_valid(i,j)?cb_mouse(&b,i,j):-1); return n!=2; }\n'
         )
         program = tmp_path / "read"
-        subprocess.run([gcc, "-I" + str(ROOT / "native/input"), str(tmp_path / "read.c"), "-o", str(program)], check=True)
+        subprocess.run([gcc, "-I" + str(ROOT / "native/input"), str(tmp_path / "read.c"), "-o", str(program)], check=True)  # noqa: S603 - fixed test command
         mouse = input_bindings.layout("windows")["mouse"]
 
         def player(changes):
             text = "gamepad=on\n" + "".join(f"{name}={value}\n" for name, value in changes.items())
-            return [int(word) for word in subprocess.run([program, text], check=True, capture_output=True, text=True).stdout.split()]
+            return [int(word) for word in subprocess.run([program, text], check=True, capture_output=True, text=True).stdout.split()]  # noqa: S603 - fixed test command
 
         def page(changes):
             return [
