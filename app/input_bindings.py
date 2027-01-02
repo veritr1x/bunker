@@ -1,8 +1,10 @@
-"""Controller and keyboard layout for the local player and each remote platform.
+"""Controller, keyboard and mouse layout for the local player and each remote platform.
 
 A slot is the default input handled by the player, independent of display names.
 1..15 are controller_rules.h buttons (15 is D-pad down). Keys are Unity KeyCode
 plus 32. Only differences are stored, so existing controller.conf files work.
+The mouse is stored the other way round: each of its inputs names the key slot
+of the action it does on that screen, or 0.
 """
 
 import json
@@ -60,11 +62,33 @@ ACTIONS = {
     ),
     "camera": (("turn", 1, "F7"), ("fixed", 2, "F8"), ("ascend", 7, "E"), ("descend", 6, "Q"), ("faster", 13, "Shift"), *MOVE),
 }
+# In Unity's order of the buttons, as in control_bindings.h.
+MOUSE = ("left", "mouseRight", "mouseMiddle", "mouseBack", "mouseForward", "wheelUp", "wheelDown")
+MOUSE_DEFAULTS = {"realtime": {"left": "attack", "mouseRight": "dodge"}}
 
 
 def default_key(platform, scope, action, key):
     """On a computer the field's own key for Use is E. Enter, its key on the phones, still confirms there."""
     return "E" if platform in ("windows", "linux") and (scope, action) == ("field", "use") else key
+
+
+def mouse_inputs(scope):
+    """Number the mouse inputs that can have an action on this screen (cb_mouse_valid in control_bindings.h)."""
+    if scope == "camera":
+        return [2, 3, 4]  # the right button looks around and the wheel changes the speed
+    return list(range(0 if scope == "realtime" else 1, len(MOUSE)))  # elsewhere the left button taps
+
+
+def mouse(rows):
+    """Describe what the mouse's buttons and wheel can do on each screen: any action but a step."""
+    moves = {action for action, _, _ in MOVE}
+    actions = {scope: {row[0]: row[2] for row in rows[scope] if row[0] not in moves} for scope in SCREENS}
+    return {
+        "names": MOUSE,
+        "inputs": {scope: mouse_inputs(scope) for scope in SCREENS},
+        "defaults": {scope: [actions[scope].get(MOUSE_DEFAULTS.get(scope, {}).get(name), 0) for name in MOUSE] for scope in SCREENS},
+        "actions": {scope: list(actions[scope].values()) for scope in SCREENS},
+    }
 
 
 def layout(platform):
@@ -94,7 +118,7 @@ def layout(platform):
         if scope == "camera":
             keys.discard("Space")  # also raises the camera on desktop
         allowed[scope] = [sorted(buttons), sorted(KEYS[k] + 32 for k in keys)]
-    return {
+    data = {
         "rows": rows,
         "allowed": allowed,
         "screens": SCREENS,
@@ -102,6 +126,9 @@ def layout(platform):
         "keys": {v + 32: k for k, v in KEYS.items()},
         "platform": platform,
     }
+    if platform in ("windows", "linux"):
+        data["mouse"] = mouse(rows)
+    return data
 
 
 def validate(changes, platform):
@@ -123,6 +150,18 @@ def validate(changes, platform):
                 if type(value) is not int or value not in allowed or value in seen:
                     raise ValueError("Invalid or duplicate binding")
                 seen.add(value)
+                if value != slot:
+                    result[name] = value
+        if "mouse" in data:
+            clicks = {key: data["mouse"][key][scope] for key in ("inputs", "defaults", "actions")}
+            seen = set()
+            for button in clicks["inputs"]:
+                name, slot = f"mouse.{index}.{button}", clicks["defaults"][button]
+                value = remaining.pop(name, slot)
+                if type(value) is not int or (value and value not in clicks["actions"]) or value in seen:
+                    raise ValueError("Invalid or duplicate binding")
+                if value:
+                    seen.add(value)
                 if value != slot:
                     result[name] = value
     if remaining:
@@ -163,7 +202,7 @@ def read(path, platform):
         changes = {}
         for line in path.read_text(encoding="utf-8").splitlines():
             name, sep, value = line.partition("=")
-            if sep and name.startswith("bind."):
+            if sep and name.startswith(("bind.", "mouse.")):
                 changes[name] = int(value)
         carry_over(changes, platform)
         return validate(changes, platform)

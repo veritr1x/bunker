@@ -5,7 +5,10 @@ The game's controller code reads tools/controller.conf (controller_rules.c).
 Needs fastapi (the uv environment) and the prepared Tools sources (scripts/prepare.py).
 """
 
+import json
 import re
+import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -392,3 +395,116 @@ def test_a_layout_saved_before_the_camera_styles_keeps_all_its_inputs(tmp_path, 
     assert input_bindings.read(conf, platform) == {f"bind.{scope}.{a}": b for a, b in expected.items()}
     conf.write_text("")
     assert input_bindings.read(conf, platform) == {}
+
+
+class TestMouse:
+    """What the mouse's buttons and wheel do on each screen, on the computers."""
+
+    @pytest.mark.parametrize("platform", ["windows", "linux"])
+    def test_left_attacks_and_right_dodges_in_real_time_and_the_rest_is_free(self, platform):
+        mouse = input_bindings.layout(platform)["mouse"]
+        for scope, defaults in mouse["defaults"].items():
+            expected = {"left": slot("J"), "mouseRight": slot("K")} if scope == "realtime" else {}
+            assert {name: key for name, key in zip(mouse["names"], defaults, strict=True) if key} == expected
+
+    def test_every_action_but_a_step_can_be_on_the_mouse(self):
+        data = input_bindings.layout("windows")
+        for scope, rows in data["rows"].items():
+            named = {row[0] for row in rows if row[2] in data["mouse"]["actions"][scope]}
+            assert {row[0] for row in rows} - named <= {"forward", "backward", "moveLeft", "moveRight"}
+
+    def test_what_the_mouse_already_does_is_not_offered(self):
+        data = input_bindings.layout("windows")["mouse"]
+        offered = {scope: [data["names"][i] for i in inputs] for scope, inputs in data["inputs"].items()}
+        assert offered["realtime"] == list(input_bindings.MOUSE)
+        for scope in ("field", "battle", "menus"):
+            assert offered[scope] == [name for name in input_bindings.MOUSE if name != "left"]  # it taps
+        assert offered["camera"] == ["mouseMiddle", "mouseBack", "mouseForward"]  # right looks, the wheel sets the speed
+
+    @pytest.mark.parametrize("platform", ["android", "ios", "switch"])
+    def test_other_devices_have_none(self, platform):
+        assert "mouse" not in input_bindings.layout(platform)
+        with pytest.raises(ValueError, match="Unknown binding"):
+            input_bindings.validate({"mouse.3.5": slot("Q")}, platform)
+
+    def test_choices_are_saved_and_read_back(self, tmp_path):
+        conf = tmp_path / "controller.conf"
+        chosen = {
+            "mouse.0.1": slot("E"),  # field: right uses
+            "mouse.2.5": slot("Q"),  # menus: the wheel changes the tab
+            "mouse.2.6": slot("E"),
+            "mouse.3.1": slot("T"),  # a battle in real time: right changes the target, and nothing on the mouse dodges
+            "mouse.4.4": slot("Shift"),
+        }
+        android_controller.write_settings(conf, bindings=json.dumps({**chosen, "mouse.3.0": slot("J")}), device="windows")
+        saved = [line for line in conf.read_text().splitlines() if line.startswith("mouse.")]
+        assert saved == [f"{name}={value}" for name, value in chosen.items()]
+        assert input_bindings.read(conf, "windows") == chosen
+        # The form without bindings keeps them.
+        android_controller.write_settings(conf, device="windows", cursor_speed="slow")
+        assert input_bindings.read(conf, "windows") == chosen
+
+    def test_an_input_can_be_without_an_action(self, tmp_path):
+        conf = tmp_path / "controller.conf"
+        conf.write_text("mouse.3.0=0\nmouse.3.1=0\nmouse.0.1=0\n")
+        assert input_bindings.read(conf, "windows") == {"mouse.3.0": 0, "mouse.3.1": 0}
+
+    @pytest.mark.parametrize(
+        "changes",
+        [
+            {"mouse.3.2": slot("J")},  # attack is still on the left button
+            {"mouse.3.2": slot("Q"), "mouse.3.3": slot("Q")},
+            {"mouse.3.2": slot("W")},  # a step
+            {"mouse.0.1": slot("J")},  # attack, in the field
+            {"mouse.0.0": slot("E")},  # a tap
+            {"mouse.4.1": slot("E")},  # the camera's look
+            {"mouse.4.5": slot("E")},
+            {"mouse.3.2": 1},  # a controller button
+            {"mouse.3.2": True},
+            {"mouse.3.7": slot("Q")},
+            {"mouse.5.2": slot("Q")},
+            {"mouse.2": slot("Q")},
+        ],
+    )
+    def test_what_the_page_does_not_offer_is_refused(self, changes):
+        with pytest.raises(ValueError, match="binding"):
+            input_bindings.validate(changes, "windows")
+
+    def test_the_player_reads_what_the_page_writes(self, tmp_path):
+        # Every input of every screen with its default, then each action in turn, through control_bindings.h itself.
+        if not (gcc := shutil.which("gcc") or shutil.which("cc")):
+            pytest.skip("needs a C compiler")
+        (tmp_path / "read.c").write_text(
+            '#include "control_bindings.h"\n#include <stdlib.h>\n'
+            "int main(int n,char **v) { static ControlBindings b; cb_parse(&b,v[1]);\n"
+            'for (int i=0;i<CB_COUNT;++i) for (int j=0;j<CB_MOUSE;++j) printf("%d ",cb_mouse_valid(i,j)?cb_mouse(&b,i,j):-1); return n!=2; }\n'
+        )
+        program = tmp_path / "read"
+        subprocess.run([gcc, "-I" + str(ROOT / "native/input"), str(tmp_path / "read.c"), "-o", str(program)], check=True)
+        mouse = input_bindings.layout("windows")["mouse"]
+
+        def player(changes):
+            text = "gamepad=on\n" + "".join(f"{name}={value}\n" for name, value in changes.items())
+            return [int(word) for word in subprocess.run([program, text], check=True, capture_output=True, text=True).stdout.split()]
+
+        def page(changes):
+            return [
+                changes.get(f"mouse.{scope}.{i}", mouse["defaults"][name][i]) if i in mouse["inputs"][name] else -1
+                for scope, name in enumerate(input_bindings.SCREENS)
+                for i in range(len(input_bindings.MOUSE))
+            ]
+
+        assert player({}) == page({})
+        for turn in range(max(map(len, mouse["actions"].values()))):
+            changes = {}
+            for scope, name in enumerate(input_bindings.SCREENS):
+                actions = mouse["actions"][name]
+                for i in mouse["inputs"][name]:
+                    changes[f"mouse.{scope}.{i}"] = actions[(turn + i) % len(actions)] if i < len(actions) else 0
+            assert player(changes) == page(changes)
+            input_bindings.validate(changes, "windows")
+
+    def test_the_page_has_the_words_for_every_input(self):
+        words = (ROOT / "overlays/python/web/templates/_panel_words.html").read_text()
+        for name in (*input_bindings.MOUSE, "mouse", "mouseNone", "listenMouse"):
+            assert f'"{name}": t(' in words

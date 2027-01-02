@@ -1,4 +1,4 @@
-// Controller and keyboard reference. This page reads the actual platform
+// Controller, keyboard and mouse reference. This page reads the actual platform
 // and pad labels. It never registers game shortcuts inside the editor.
 (() => {
   "use strict";
@@ -83,9 +83,29 @@
       const name=slot(section,code);
       if(value===code)delete draft[name];else draft[name]=value;
     }
+    // The mouse is saved by its inputs: each names the key slot of its action on that screen, or 0.
+    // Here an input is MOUSE plus its number, and 0 is none.
+    const MOUSE=1000;
+    function mice(section){return data.mouse.inputs[section].map(i=>MOUSE+i)}
+    function mouseSlot(section,code){return "mouse."+data.screens.indexOf(section)+"."+(code-MOUSE)}
+    function mouseDefault(section,code){return data.mouse.defaults[section][code-MOUSE]}
+    function mouseFor(section,entry,changes){
+      return mice(section).find(code=>(changes[mouseSlot(section,code)]??mouseDefault(section,code))===entry[2])||0;
+    }
+    function setMouse(section,code,action){
+      const name=mouseSlot(section,code);
+      if(action===mouseDefault(section,code))delete draft[name];else draft[name]=action;
+    }
+    function hasMouse(section,entry){return !!data.mouse&&!!data.mouse.inputs[section]&&(!entry||data.mouse.actions[section].includes(entry[2]))}
+    // What does an action now, by default and as saved, in column COL (1 controller, 2 keyboard, 3 mouse).
+    function bound(section,entry,col){return col===3?mouseFor(section,entry,draft):assigned(section,entry[col])}
+    function original(section,entry,col){return col===3?mouseFor(section,entry,{}):entry[col]}
+    function saved(section,entry,col){return col===3?mouseFor(section,entry,data.changes):data.changes[slot(section,entry[col])]??entry[col]}
+    function allowed(section,col){return col===3?[0,...mice(section)]:data.allowed[section][col-1]}
     function brandName(){return pad==="keyboard"?form.elements.namedItem("pad").value:pad}
     function keyName(code){
       if(!code)return "—";
+      if(code>=MOUSE)return w[data.mouse.names[code-MOUSE]];
       if(data.keys[code])return data.keys[code];
       const name=data.pads[code],brand=brandName(),names=config.names[brand];
       if(name.startsWith("dpad_"))return names.dpad+" "+({dpad_left:"←",dpad_up:"↑",dpad_right:"→",dpad_down:"↓"})[name];
@@ -124,6 +144,7 @@
       const section=scope();
       dialog(w.restore,make("p","",w[section]+" · "+w.resetInfo),{accept:w.resetTab,onAccept:()=>{
         for(const [,p,k] of data.rows[section]){if(p)update(section,p,p);update(section,k,k)}
+        if(hasMouse(section))for(const code of mice(section))setMouse(section,code,mouseDefault(section,code));
         renderRows();
       }});
     });
@@ -136,7 +157,7 @@
       const diff=[...keys].filter(k=>draft[k]!==data.changes[k]);
       changed.textContent=diff.length?w.unsaved+" · "+diff.length:"";
       discard.disabled=saveButton.disabled=!diff.length;
-      sections.forEach((s,i)=>tabList.options[i].classList.toggle("binding-changed",diff.some(k=>k.startsWith("bind."+data.screens.indexOf(s)+"."))));
+      sections.forEach((s,i)=>tabList.options[i].classList.toggle("binding-changed",diff.some(k=>k.split(".")[1]===String(data.screens.indexOf(s)))));
     }
     function restoreFocus(id,col){
       renderRows();
@@ -144,12 +165,18 @@
       if(target)$('[data-col="'+col+'"]',target)?.focus({preventScroll:true});
     }
     function change(section,entry,col,code){
-      const original=entry[col],prior=assigned(section,original);
+      const prior=bound(section,entry,col);
       if(prior===code)return;
-      const other=data.rows[section].find(row=>row[col]&&assigned(section,row[col])===code);
+      const other=code&&data.rows[section].find(row=>(col===3?hasMouse(section,row):row[col])&&bound(section,row,col)===code);
       function apply(){
-        if(other)update(section,other[col],prior);
-        update(section,original,code);restoreFocus(entry[0],col);
+        if(col===3){
+          if(prior)setMouse(section,prior,other?other[2]:0);
+          if(code)setMouse(section,code,entry[2]);
+        }else{
+          if(other)update(section,other[col],prior);
+          update(section,entry[col],code);
+        }
+        restoreFocus(entry[0],col);
       }
       if(!other){apply();return}
       const swap=(row,from,to)=>box("binding-swap",make("span","",w[row[0]]),make("kbd","",keyName(from)),make("span","","→"),make("b","",keyName(to)));
@@ -182,27 +209,50 @@
     }
     function listen(entry,col){
       const section=scope(),testing=!entry;
-      const message=make("strong","binding-prompt",testing?w.waiting:keyName(assigned(section,entry[col])));
+      const message=make("strong","binding-prompt",testing?w.waiting:keyName(bound(section,entry,col)));
       message.setAttribute("aria-live","polite");
-      const body=box("p-stack",make("p","",w[section]+" · "+(testing?w.testHelp:col===1?w.listenPad:w.listenKey)),message);
+      const body=box("p-stack",make("p","",w[section]+" · "+(testing?w.testHelp:[w.listenPad,w.listenKey,w.listenMouse][col-1])),message);
       const axes=testing?make("div","note"):null;
       if(axes){axes.style.whiteSpace="pre-line";body.append(axes)}
       let prior=gamepads(axes),frame;
       const modal=dialog(testing?w.testInput:w[entry[0]],body,{close:()=>{
         cancelAnimationFrame(frame);window.removeEventListener("keydown",press,true);
       }});
+      const mouse=hasMouse(section)&&(testing||col===3);
+      if(mouse){
+        // The browser's buttons are left, middle, right, back, forward. All but the left count anywhere in the
+        // dialog, so that none opens a menu or leaves the page.
+        message.classList.add("binding-mouse");
+        let back=false;
+        modal.addEventListener("mousedown",e=>{
+          if(e.button?false:!message.contains(e.target))return;
+          e.preventDefault();
+          if(e.button>2)back=true;else receive(3,MOUSE+[0,2,1][e.button]);
+        });
+        modal.addEventListener("mouseup",e=>{
+          if(e.button<3)return;
+          e.preventDefault();
+          if(back)receive(3,MOUSE+e.button);
+          back=false;
+        });
+        for(const type of ["contextmenu","auxclick"])modal.addEventListener(type,e=>e.preventDefault());
+        message.addEventListener("wheel",e=>{
+          if(!e.deltaY)return;
+          e.preventDefault();receive(3,MOUSE+(e.deltaY<0?5:6));
+        },{passive:false});
+      }
       function receive(kind,code){
         if(!modal.open)return;
         if(testing){
           if(!code){message.textContent=w.reserved;return}
-          const hit=data.rows[section].find(row=>row[kind]&&assigned(section,row[kind])===code);
+          const hit=data.rows[section].find(row=>(kind===3?hasMouse(section,row):row[kind])&&bound(section,row,kind)===code);
           message.textContent=keyName(code)+" · "+(hit?w[hit[0]]:w.unused);return;
         }
-        if(!data.allowed[section][kind-1].includes(code)){message.textContent=w.reserved;return}
+        if(!allowed(section,kind).includes(code)){message.textContent=w.reserved;return}
         modal.close();change(section,entry,col,code);
       }
       function press(e){
-        if(!modal.open||col===1||e.metaKey||e.ctrlKey||e.altKey||e.key==="Escape")return;
+        if(!modal.open||col===1||col===3||e.metaKey||e.ctrlKey||e.altKey||e.key==="Escape")return;
         e.preventDefault();e.stopImmediatePropagation();
         if(!e.repeat)receive(2,keyboardCode(e));
       }
@@ -213,17 +263,18 @@
         prior=now;if(modal.open)frame=requestAnimationFrame(poll);
       }
       window.addEventListener("keydown",press,true);
-      if(col!==2)frame=requestAnimationFrame(poll);
-      for(const kind of testing?[1,2]:[col]){
+      if(col<2)frame=requestAnimationFrame(poll);
+      for(const kind of testing?[1,2,...(mouse?[3]:[])]:[col]){
         const choices=box("binding-picker"+(kind===2?" keys":""));
-        for(const code of data.allowed[section][kind-1]){
-          const choice=button("p-outline",keyName(code),()=>receive(kind,code));
-          if(entry)selected(choice,assigned(section,entry[col])===code);
+        for(const code of allowed(section,kind)){
+          if(testing&&!code)continue;
+          const choice=button("p-outline",code?keyName(code):w.mouseNone,()=>receive(kind,code));
+          if(entry)selected(choice,bound(section,entry,col)===code);
           choices.append(choice);
         }
         body.append(choices);
       }
-      if(entry&&entry[col]!==assigned(section,entry[col]))body.append(button("p-outline",w.useDefault,()=>receive(col,entry[col])));
+      if(entry&&original(section,entry,col)!==bound(section,entry,col))body.append(button("p-outline",w.useDefault,()=>receive(col,original(section,entry,col))));
       body.append(button("p-outline",w.cancel,()=>modal.close()));
     }
     function inspect(row){
@@ -235,11 +286,13 @@
       $$("svg [class]",model).forEach(n=>n.classList.toggle("control-lit",lit.some(k=>k&&n.classList.contains("key-"+k))));
       const keys=row.dataset.keys.split(" ");
       $$("kbd",model).forEach(n=>n.classList.toggle("lit",keys.includes(n.dataset.key)));
-      help.textContent=[row.children[1].textContent,row.dataset.keys].filter(x=>x&&x!=="—").join(" / ");
+      help.textContent=[row.children[1].textContent,row.dataset.keys,row.dataset.mouse].filter(x=>x&&x!=="—").join(" / ");
     }
     function renderRows(){
       const section=scope(),basic=section==="basics",mobile=!config.desktop;
       const head=box("control-labels",make("span","",w.action),make("span","",w.pad),make("span","",w.keyboard));
+      if(hasMouse(section))head.append(make("span","",w.mouse));
+      grid.classList.toggle("with-mouse",hasMouse(section));
       grid.replaceChildren(head);
       const labels=config.names[brandName()];
       const rows=basic?[
@@ -252,18 +305,19 @@
         const [id,p,k]=entry;
         const buttonId=basic?0:assigned(section,p),keyId=basic?0:assigned(section,k);
         const btn=basic?entry[3]:keyName(buttonId),key=basic?k:keyName(keyId);
-        if(filter&&![w[id],btn,key].join(" ").toLowerCase().replace(/\s/g,"").includes(filter.replace(/\s/g,"")))continue;
+        const mouse=hasMouse(section,entry)?keyName(bound(section,entry,3)):"—";
+        if(filter&&![w[id],btn,key,mouse].join(" ").toLowerCase().replace(/\s/g,"").includes(filter.replace(/\s/g,"")))continue;
         const row=box("control-row binding-row");
-        row.dataset.code=id;row.dataset.buttons=basic?p:data.pads[buttonId];row.dataset.keys=key;
+        row.dataset.code=id;row.dataset.buttons=basic?p:data.pads[buttonId];row.dataset.keys=key;row.dataset.mouse=mouse;
         const action=button("binding-action",w[id],()=>inspect(row));
         row.append(action);
-        for(const [col,text] of [[1,btn],[2,key]]){
-          if(basic||!entry[col]){row.append(make("span","binding-fixed",text));continue}
+        for(const [col,text] of [[1,btn],[2,key],...(hasMouse(section)?[[3,mouse]]:[])]){
+          if(basic||(col===3?!hasMouse(section,entry):!entry[col])){row.append(make("span","binding-fixed",text));continue}
           const cell=button("binding-value",text,()=>{inspect(row);listen(entry,col)});
           cell.dataset.col=String(col);
-          cell.setAttribute("aria-label",[w[id],col===1?w.pad:w.keyboard,text].join(" · "));
+          cell.setAttribute("aria-label",[w[id],[w.pad,w.keyboard,w.mouse][col-1],text].join(" · "));
           cell.classList.toggle("binding-round",col===1&&text.length===1&&["a","b","x","y"].includes(row.dataset.buttons));
-          cell.classList.toggle("binding-changed",assigned(section,entry[col])!==(data.changes[slot(section,entry[col])]??entry[col]));
+          cell.classList.toggle("binding-changed",bound(section,entry,col)!==saved(section,entry,col));
           row.append(cell);
         }
         row.onfocusin=()=>inspect(row);

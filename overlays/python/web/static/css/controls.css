@@ -108,6 +108,9 @@
  color:inherit;background:none;border:0;box-shadow:none;letter-spacing:0;line-height:1.28;
  font:600 var(--fs-ui)/1.32 var(--mono);justify-content:start;text-align:left;text-transform:none
 }
+:root[data-design] .with-mouse .binding-row,.control-list.with-mouse .control-labels{
+ grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,1.2fr)
+}
 .binding-row button>span,.binding-fixed{overflow-wrap:anywhere;min-width:0}
 .binding-fixed{font-size:var(--fs-small)}
 :root[data-design] .binding-row button.binding-value>span{
@@ -128,6 +131,12 @@
 :root[data-design] .binding-picker .p-outline{padding:5px 2px;font-size:var(--fs-small);min-height:36px;overflow-wrap:anywhere;min-width:0}
 :root[data-design] .binding-picker button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 .binding-prompt{padding:14px 10px;border:1px dashed var(--line);background:var(--tint);display:block;text-align:center}
+.binding-mouse{padding-block:32px;cursor:pointer;user-select:none}
+@media(max-width:450px){
+ :root[data-design] .with-mouse .binding-row,.control-list.with-mouse .control-labels{
+  grid-template-columns:minmax(0,1fr) 74px minmax(0,.75fr) minmax(0,1.1fr)
+ }
+}
 .binding-swap{display:grid;grid-template-columns:1fr auto auto auto;align-items:center;gap:12px;border-bottom:1px solid var(--soft);padding:8px 0}
 @media(max-width:860px),(max-height:600px){
  :root[data-design] .binding-row{padding:2px 7px;gap:6px;min-height:39px}
